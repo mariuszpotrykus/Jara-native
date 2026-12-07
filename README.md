@@ -1,20 +1,24 @@
-# JARA AI Native 0.2
+# JARA AI Native 0.3 — aktualizacja 0.2
 
-Aktualizacja istniejącej natywnej aplikacji iOS 17+, SwiftUI. Bez płatnego API. Nadal ten sam identyfikator aplikacji `pl.jara.personal.native`. Modele danych mają wyłącznie nowe pola opcjonalne, aby odczytywać dane 0.1. Zachowaj kopie nagrań przed aktualizacją; instaluj aktualizację na istniejącą aplikację z tym samym kontem i identyfikatorem, nie usuwaj starej aplikacji.
+Natywna aplikacja iOS 17+, bez płatnego API. Zachowany bundle ID `pl.jara.personal.native`, katalog Documents/Jara, plik state.json oraz format dotychczasowych nagrań. Zmiany w formacie danych są opcjonalne i zgodne z 0.2. Przed aktualizacją wyeksportuj ważne nagrania (Rozmowy → Eksportuj nagranie); nie usuwaj starej aplikacji.
 
-## Aktualizacja przez GitHub Desktop (Windows)
-1. Rozpakuj ZIP. Otwórz istniejące repozytorium Jara-native w GitHub Desktop -> Repository -> Show in Explorer.
-2. Skopiuj **zawartość** rozpakowanej paczki do katalogu repozytorium, ze zgodą na zastąpienie plików. Nie usuwaj katalogu `.git`. Upewnij się, że także `.github/workflows/build.yml` został zaktualizowany.
-3. GitHub Desktop: wpisz `JARA Native 0.2` jako Summary, Commit to main, Push origin.
-4. GitHub -> Actions -> najnowszy przebieg -> po zielonym wyniku pobierz artefakt `JARA-Native-0.2`, rozpakuj ZIP i zainstaluj IPA tą samą metodą co 0.1. Nie zmieniaj identyfikatora aplikacji w instalatorze. Zachowanie danych zależy od sposobu podpisywania i instalowania.
+## Aktualizacja (Windows)
+1. W GitHub Desktop wybierz Jara-native i wykonaj Fetch/Pull origin (uwzględnij zmianę workflow na macos-15-intel).
+2. Repository → Show in Explorer. Skopiuj zawartość ZIP do katalogu repozytorium, zastępując pliki. Zachowaj `.git` i uwzględnij `.github`.
+3. Commit to main: `JARA Native 0.3` → Push origin.
+4. https://github.com/mariuszpotrykus/Jara-native/actions → najnowsza kompilacja → Artifacts → JARA-Native-0.3. Rozpakuj ZIP.
+5. Sideloadly: ten sam Apple ID i ustawienia identyfikatora jak w 0.2. Wybierz iPhone (Wi-Fi jeżeli sparowany, w przeciwnym razie USB), przeciągnij IPA i Start. Nie odinstalowuj 0.2. Aktualizacja danych zależy od zgodności podpisu/identyfikatora.
 
-## Nowości
-- Polecenie głosowe na ekranie Słuchaj lub ikona mikrofonu w Zadaniach. Kliknij, powiedz komendę, kliknij Zakończ i analizuj. Apple Speech wymusza transkrypcję na urządzeniu (pl-PL); wymaga dostępności lokalnego rozpoznawania i uprawnień.
-- Polecenia: `Dodaj zadanie wycenić obudowy jutro o 10`, `Przypomnij mi za godzinę zadzwonić do Firmao`, `Pokaż zadania`, `Co mam dzisiaj do zrobienia?`, `Pokaż rozmowy`.
-- Zakończ i analizuj: zapis rozmowy, transkrypcja, propozycje zadań. Możesz także tylko zapisać nagranie i później w Rozmowach użyć Wykryj zadania, także dla starych transkrypcji. Polecenia głosowe także są zapisywane lokalnie w historii nagrań.
-- Propozycje wymagają zatwierdzenia; tytuł, dzień i godzina są edytowalne. Przypomnienia tylko dla przyszłych dat z godziną i po udzieleniu zgody na powiadomienia. Dzień bez godziny nie ustawia przypomnienia. Zadania z identycznym tytułem (po uproszczeniu znaków) i terminem są pomijane.
-- Filtr dzisiejszych zadań na ekranie Zadania, przełączany ikoną kalendarza.
+## Test na iPhonie
+- Więcej → Silnik: Apple (domyślny) lub Whisper Tiny. Model Whisper musi zostać pobrany przy pierwszym użyciu; nie jest zawarty w IPA. Pierwsze uruchomienie może wymagać internetu i wolnego miejsca. Nie używa płatnego API do analizy.
+- Rozmowy → otwórz wcześniejsze nagranie → Transkrybuj. Stary tekst jest zastępowany dopiero po ukończeniu nowego przetwarzania. Nagranie źródłowe nie jest modyfikowane.
+- Długość fragmentu: 25 s (30 min = 72). Po każdym zakończonym fragmencie stan zapisywany atomowo. Błąd rozpoznania: do trzech prób; następnie komunikat i opcja wznowienia. Apple ma limit czasu 90 s na próbę. Fragmenty zgłoszone przez Apple jako brak mowy mogą być puste. Granice fragmentów mogą przecinać słowa; sprawdź tekst i sugestie.
+- Analizuj na aktywnym ekranie. Wstrzymaj analizę i wróć do rozmowy → Wznów transkrypcję. Nie gwarantujemy pracy AI przy blokadzie; zapisany postęp nie wymaga ponownego liczenia wcześniejszych części. Zmiana silnika dotyczy pozostałych części. Przetwarzanie Whispera może potrwać i przy wstrzymaniu kończy bieżącą operację.
+- Po zakończeniu pojawiają się propozycje zadań, które zatwierdzasz. Polecenia głosowe oraz „Pokaż zadania” / „Co mam dzisiaj do zrobienia?” odczytują listę (do 15 pozycji). Więcej → Odpowiedzi głosowe pozwala wyłączyć dźwięk.
+- Apple i Whisper to silniki mowy, a nie LLM. Analiza zadań jest nadal regułowa. Nie identyfikuje wiarygodnie rozmówców; terminy odnoszą się do daty rozpoczęcia nagrania. Nie nagrywaj poufnych rozmów bez uprawnień i wiedzy rozmówców.
 
-## Ograniczenia i testy
-Parser wykorzystuje reguły językowe, nie model LLM; może mylić rozmówców, intencje, nazwy, daty i formy gramatyczne. Nie obsługuje wszystkich dat kalendarzowych, swobodnych komend ani rozpoznawania hasła w tle. Długie nagrania mogą nie zostać przetworzone przez Apple Speech; oryginał pozostaje zapisany. Nagrywanie wyłącznie za wiedzą rozmówców. Przerwania systemowe mogą zakończyć sesję. Brak wbudowanego Whispera w tej wersji.
-Testy parsera: `swiftc Jara/TaskParser.swift Tests/main.swift -o /tmp/jara-tests && /tmp/jara-tests`. CI uruchamia testy przed kompilacją IPA. Kontrola składni Swift i testy parsera wykonane w Linux; kompilacja pełnej aplikacji oraz testy na iPhonie wymagają GitHub Actions i urządzenia.
+## Weryfikacja
+- 22 testy Swift wykonane w Linux: parser (12), podział/wznowienie/migracja (10). Kontrola składni wszystkich plików Swift.
+- Nie wykonano kompilacji Xcode, pobrania zależności WhisperKit 0.9.0 ani testu na fizycznym iPhonie. W środowisku przygotowania nie ma SDK iOS ani sieci do GitHuba. Integracja WhisperKit eksperymentalna. Link: https://github.com/argmaxinc/WhisperKit .
+- W razie błędu rozwiązywania zależności lub kompilacji WhisperKit: Actions → Zbuduj JARA IPA → Run workflow → apple_only = true. Powstanie awaryjny IPA z dzieleniem nagrań, zapisem postępu i odpowiedziami głosowymi, bez Whispera. W Więcej będzie to jasno oznaczone. Prześlij log błędu pełnej kompilacji.
+- GitHub Actions zachowuje macos-15-intel, wybrany po problemach z kolejką wersji 0.2. Nie gwarantuje to dostępności maszyny.

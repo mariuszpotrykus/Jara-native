@@ -2,25 +2,8 @@ import SwiftUI
 import AVFoundation
 import Speech
 import UserNotifications
+import UIKit
 
-struct Conversation: Codable, Identifiable {
-    var id = UUID()
-    var date = Date()
-    var file: String
-    var text = ""
-    var isCommand: Bool? = nil
-}
-struct Todo: Codable, Identifiable {
-    var id = UUID()
-    var title: String
-    var due: Date?
-    var done = false
-    var dateOnly: Bool? = nil
-}
-struct Stored: Codable {
-    var conversations: [Conversation] = []
-    var tasks: [Todo] = []
-}
 @MainActor final class JaraStore: NSObject, ObservableObject, AVAudioRecorderDelegate, AVAudioPlayerDelegate {
     @Published var data = Stored()
     @Published var recording = false
@@ -36,13 +19,20 @@ struct Stored: Codable {
     private var recorder: AVAudioRecorder?
     private var player: AVAudioPlayer?
     private var active: Conversation?
-    private var speechTask: SFSpeechRecognitionTask?
-    private var speechRecognizer: SFSpeechRecognizer?
+    @Published var engine: SpeechEngine = .apple { didSet { UserDefaults.standard.set(engine.rawValue, forKey: "JaraSpeechEngine") } }
+    @Published var spokenReplies = true { didSet { UserDefaults.standard.set(spokenReplies, forKey: "JaraSpokenReplies") } }
+    @Published var processingID: UUID?
+    @Published var processingStatus = ""
+    @Published var pauseRequested = false
+    private let localSpeech = LocalSpeech()
+    private let speaker = AVSpeechSynthesizer()
     private var interruption: NSObjectProtocol?
     private let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Jara", isDirectory: true)
     private var stateURL: URL { folder.appendingPathComponent("state.json") }
     override init() {
         super.init()
+        if let value = UserDefaults.standard.string(forKey: "JaraSpeechEngine"), let e = SpeechEngine(rawValue: value), e == .apple || LocalSpeech.whisperAvailable { engine = e }
+        if UserDefaults.standard.object(forKey: "JaraSpokenReplies") != nil { spokenReplies = UserDefaults.standard.bool(forKey: "JaraSpokenReplies") }
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             if FileManager.default.fileExists(atPath: stateURL.path) { data = try JSONDecoder().decode(Stored.self, from: Data(contentsOf: stateURL)) }
@@ -63,8 +53,9 @@ struct Stored: Codable {
             }
         }
     }
+    func persist() throws { try JSONEncoder().encode(data).write(to: stateURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
     func save() {
-        do { try JSONEncoder().encode(data).write(to: stateURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+        do { try persist() }
         catch { message = "Nie udało się zapisać danych: \(error.localizedDescription)" }
     }
     func url(_ c: Conversation) -> URL { folder.appendingPathComponent(c.file) }
@@ -74,6 +65,7 @@ struct Stored: Codable {
         let allowed = await AVAudioApplication.requestRecordPermission()
         guard allowed else { message = "Włącz mikrofon w Ustawieniach iPhone’a."; return }
         stopPlayback()
+        speaker.stopSpeaking(at: .immediate)
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
@@ -110,7 +102,8 @@ struct Stored: Codable {
         }
     }
     func play(_ c: Conversation) {
-        guard !recording else { return }
+        guard !recording, !busy else { return }
+        speaker.stopSpeaking(at: .immediate)
         if playing == c.id { stopPlayback(); return }
         stopPlayback()
         do {
@@ -124,42 +117,111 @@ struct Stored: Codable {
     func stopPlayback() { player?.stop(); player = nil; playing = nil }
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) { Task { @MainActor in if self.player === player { self.stopPlayback() } } }
     func updateText(_ id: UUID, _ text: String) { if let i = data.conversations.firstIndex(where: {$0.id == id}) { data.conversations[i].text = text; save() } }
+    func pauseTranscription() {
+        guard processingID != nil else { return }
+        pauseRequested = true
+        processingStatus = "Wstrzymywanie po bieżącym fragmencie…"
+        localSpeech.cancelApple()
+    }
+    func resetTranscription(_ id: UUID) {
+        guard !busy, let i = data.conversations.firstIndex(where: {$0.id == id}) else { return }
+        data.conversations[i].transcriptProgress = nil; save()
+    }
     func transcribe(_ c: Conversation) async {
-        guard !recording, !busy else { return }
-        busy = true
-        let status = await withCheckedContinuation { (continuation: CheckedContinuation<SFSpeechRecognizerAuthorizationStatus, Never>) in SFSpeechRecognizer.requestAuthorization { continuation.resume(returning: $0) } }
-        guard status == .authorized else { busy = false; message = "Brak zgody na rozpoznawanie mowy."; return }
-        guard let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "pl-PL")), recognizer.supportsOnDeviceRecognition, recognizer.isAvailable else { busy = false; message = "Lokalne rozpoznawanie polskiego przez Apple jest niedostępne. Nagranie pozostaje zapisane. Whisper dodamy osobno."; return }
-        let request = SFSpeechURLRecognitionRequest(url: url(c)); request.requiresOnDeviceRecognition = true; request.shouldReportPartialResults = false
-        speechRecognizer = recognizer
-        speechTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
-            Task { @MainActor in
-                guard let self else { return }
-                if let result, result.isFinal { let text = result.bestTranscription.formattedString; self.updateText(c.id, text); self.busy = false; self.speechTask = nil; self.speechRecognizer = nil; self.analyze(text, voice: c.isCommand == true, base: c.date) }
-                else if let error { self.busy = false; self.message = "Transkrypcja: \(error.localizedDescription)"; self.speechTask = nil; self.speechRecognizer = nil }
-            }
+        guard !recording, !busy, let index = data.conversations.firstIndex(where: {$0.id == c.id}) else { return }
+        if data.conversations[index].transcriptProgress?.finished == true {
+            analyze(data.conversations[index].text, voice: c.isCommand == true, base: c.date); return
         }
+        busy = true; processingID = c.id; pauseRequested = false; stopPlayback(); speaker.stopSpeaking(at: .immediate)
+        processingStatus = "Przygotowywanie nagrania…"
+        let chosen = engine
+        let idleBefore = UIApplication.shared.isIdleTimerDisabled
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { localSpeech.release(); busy = false; processingID = nil; pauseRequested = false; processingStatus = ""; UIApplication.shared.isIdleTimerDisabled = idleBefore }
+        let asset = AVURLAsset(url: url(c))
+        do {
+            let duration = try await asset.load(.duration).seconds
+            guard duration.isFinite, duration > 0 else { throw LocalSpeech.failure("Plik nie zawiera poprawnego dźwięku.") }
+            var progress = data.conversations[index].transcriptProgress ?? TranscriptProgress(duration: duration)
+            guard abs(progress.duration-duration) < 0.1 else { throw LocalSpeech.failure("Długość pliku zmieniła się. Wybierz rozpoczęcie od nowa.") }
+            data.conversations[index].transcriptProgress = progress; try persist()
+            processingStatus = chosen == .whisper ? "Przygotowywanie Whispera (pierwsze użycie może pobrać model)…" : "Przygotowywanie lokalnego rozpoznawania Apple…"
+            try await localSpeech.prepare(chosen)
+            while !progress.finished && !pauseRequested {
+                // iOS may suspend computation in the background. Resume from the saved checkpoint.
+                if UIApplication.shared.applicationState == .background { break }
+                let (offset, seconds) = progress.interval(at: progress.next)
+                let temp = FileManager.default.temporaryDirectory.appendingPathComponent("jara-part-\(UUID().uuidString).m4a")
+                processingStatus = "Fragment \(progress.next+1) z \(progress.total)"
+                defer { try? FileManager.default.removeItem(at: temp) }
+                try await LocalSpeech.export(asset, start: offset, duration: seconds, to: temp)
+                if pauseRequested { break }
+                var result: String?
+                for attempt in 0..<3 {
+                    if pauseRequested { break }
+                    do { result = try await localSpeech.recognize(temp, engine: chosen); break }
+                    catch {
+                        if pauseRequested { break }
+                        if attempt == 2 { throw error }
+                        processingStatus = "Ponawianie fragmentu \(progress.next+1) (\(attempt+2)/3)…"
+                        try await Task.sleep(nanoseconds: UInt64(attempt+1)*1_000_000_000)
+                        if chosen == .apple && !pauseRequested { try await localSpeech.prepare(chosen) }
+                    }
+                }
+                guard let result else { break }
+                // Keep silence/no-speech intervals in the checkpoint; never silently drop a failed fragment.
+                progress.append(result.trimmingCharacters(in: .whitespacesAndNewlines), engine: chosen)
+                guard let i = data.conversations.firstIndex(where: {$0.id == c.id}) else { return }
+                let previous = data.conversations[i]
+                data.conversations[i].transcriptProgress = progress
+                if progress.finished { data.conversations[i].text = progress.text }
+                do { try persist() } catch { data.conversations[i] = previous; throw error }
+            }
+            if progress.finished {
+                busy = false
+                if c.isCommand == true { analyze(progress.text, voice: true, base: c.date) }
+                else { analyze(progress.text, base: c.date) }
+            } else { message = "Analiza wstrzymana. Zapisano \(progress.next) z \(progress.total) fragmentów. Otwórz rozmowę i wybierz Wznów transkrypcję." }
+        } catch {
+            if pauseRequested { message = "Analiza wstrzymana. Dotychczasowy postęp jest zapisany." }
+            else { message = "Transkrypcja: \(error.localizedDescription). Wznów od ostatniego zapisanego fragmentu lub zmień silnik w Więcej." }
+        }
+    }
+    func speak(_ text: String) {
+        guard spokenReplies, !recording else { return }
+        speaker.stopSpeaking(at: .immediate)
+        let u = AVSpeechUtterance(string: text)
+        u.voice = AVSpeechSynthesisVoice(language: "pl-PL")
+        u.rate = AVSpeechUtteranceDefaultSpeechRate
+        speaker.speak(u)
+    }
+    func readTasks(today: Bool = false) {
+        let items = data.tasks.filter { !$0.done && (!today || ($0.due.map { Calendar.current.isDateInToday($0) } ?? false)) }
+        if items.isEmpty { speak("Nie masz otwartych zadań" + (today ? " na dziś." : ".")); return }
+        speak("Masz \(items.count) otwartych zadań. " + items.prefix(15).map { task in
+            task.title + (task.due.map { ", termin " + $0.formatted(date: .abbreviated, time: task.dateOnly == true ? .omitted : .shortened) } ?? "")
+        }.joined(separator: ". ") + (items.count > 15 ? ". Pozostałe zadania są na liście." : "."))
     }
     func analyze(_ text: String, voice: Bool = false, base: Date = Date()) {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { message = "Brak tekstu do analizy."; return }
         if voice {
             switch TaskParser.intent(text) {
-            case .tasks: todayOnly = false; tab = 2; return
-            case .today: todayOnly = true; tab = 2; return
-            case .conversations: tab = 1; return
+            case .tasks: todayOnly = false; tab = 2; readTasks(); return
+            case .today: todayOnly = true; tab = 2; readTasks(today: true); return
+            case .conversations: tab = 1; speak("Otwieram historię rozmów."); return
             case .add: break
             }
         }
         drafts = TaskParser.drafts(text, voice: voice, base: base).filter { d in
             !data.tasks.contains { t in TaskParser.fold(t.title) == TaskParser.fold(d.title) && t.due == d.due }
         }
-        if drafts.isEmpty { message = "Nie znaleziono nowych zadań. Możesz poprawić transkrypcję i ponowić analizę." } else { review = true }
+        if drafts.isEmpty { message = "Nie znaleziono nowych zadań. Możesz poprawić transkrypcję i ponowić analizę." } else { review = true; if voice { speak("Mam propozycje zadań. Sprawdź tytuły i terminy.") } }
     }
     func saveDrafts() async {
         let chosen = drafts.filter { $0.selected && !TaskParser.clean($0.title).isEmpty }
         review = false; drafts = []
         for d in chosen { await addTask(TaskParser.clean(d.title), due: d.due, dateOnly: d.dateOnly) }
-        todayOnly = false; tab = 2
+        todayOnly = false; tab = 2; speak("Zakończono zapisywanie wybranych zadań.")
     }
     func addTask(_ title: String, due: Date?, dateOnly: Bool = false) async {
         guard !data.tasks.contains(where: { TaskParser.fold($0.title) == TaskParser.fold(title) && $0.due == due }) else { return }
@@ -188,7 +250,7 @@ struct RootView: View {
             NavigationStack { RecordView() }.tabItem { Label("Słuchaj", systemImage: "mic.fill") }.tag(0)
             NavigationStack { LibraryView() }.tabItem { Label("Rozmowy", systemImage: "waveform") }.tag(1)
             NavigationStack { TasksView() }.tabItem { Label("Zadania", systemImage: "checklist") }.tag(2)
-            NavigationStack { Form { Section("JARA Native 0.2") { Text("Dane lokalne. Brak płatnego API. Rozpoznawanie Apple tylko na urządzeniu, jeśli obsługiwane. Zadania wykrywane lokalnie przez reguły językowe; sprawdź sugestie. Whisper i pełny model AI jeszcze niedostępne."); Text("Nagrywaj za wiedzą rozmówców. Przerwania systemowe mogą zakończyć sesję.") } }.navigationTitle("Informacje") }.tabItem { Label("Więcej", systemImage: "gearshape") }.tag(3)
+            NavigationStack { SettingsView() }.tabItem { Label("Więcej", systemImage: "gearshape") }.tag(3)
         }.tint(.mint).sheet(isPresented: $s.review) { DraftReviewView() }.alert("JARA", isPresented: Binding(get: { !s.message.isEmpty }, set: { if !$0 { s.message = "" } })) { Button("OK") { s.message = "" } } message: { Text(s.message) }
     }
 }
@@ -205,7 +267,7 @@ struct RecordView: View {
                     Button { if s.recording { Task { await s.stopAndAnalyze() } } else { Task { await s.start() } } } label: { Label(s.recording ? "Zakończ i analizuj" : "Rozpocznij nagrywanie", systemImage: s.recording ? "stop.fill" : "mic.fill").frame(maxWidth: .infinity).padding(10) }.buttonStyle(.borderedProminent).tint(s.recording ? .red : .mint).disabled(s.busy)
                     if s.recording && !s.voiceMode { Button("Zakończ tylko z zapisem") { s.stop() }.disabled(s.busy) }
                     if !s.recording { Button { Task { await s.start(voice: true) } } label: { Label("Polecenie głosowe", systemImage: "mic.badge.plus").frame(maxWidth: .infinity).padding(8) }.buttonStyle(.bordered).disabled(s.busy) }
-                    if s.busy { ProgressView("Przetwarzanie lokalne…") }
+                    if s.busy { AnalysisProgressView() }
                     Text("Po rozpoczęciu możesz zablokować ekran. Nagranie jest zapisywane lokalnie.").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }.padding(24).frame(maxWidth: .infinity).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 24))
                 Text("Powiedz np. Jara, dodaj zadanie: zadzwonić jutro o 10 do dostawcy. Możesz też powiedzieć: Pokaż zadania.").font(.footnote).foregroundStyle(.secondary)
@@ -225,13 +287,38 @@ struct LibraryView: View {
 struct ConversationView: View {
     @EnvironmentObject var s: JaraStore
     let id: UUID
+    @State private var resetConfirm = false
     var body: some View {
         if let c = s.data.conversations.first(where: {$0.id == id}) {
             Form {
-                Section("Dźwięk") { Button(s.playing == id ? "Zatrzymaj odsłuch" : "Odsłuchaj") { s.play(c) }.disabled(s.recording); ShareLink(item: s.url(c)) { Label("Eksportuj nagranie", systemImage: "square.and.arrow.up") }; Button("Próba lokalnej transkrypcji (Apple)") { Task { await s.transcribe(c) } }.disabled(s.busy || s.recording); if s.busy { ProgressView() } }
-                Section("Zadania z rozmowy") { Button("Wykryj zadania") { s.analyze(c.text, base: c.date) }.disabled(c.text.isEmpty || s.busy || s.recording) }
-                Section("Notatka / transkrypcja") { TextEditor(text: Binding(get: { s.data.conversations.first(where: {$0.id == id})?.text ?? "" }, set: {s.updateText(id, $0)})).frame(minHeight: 160) }
+                Section("Dźwięk") {
+                    Button(s.playing == id ? "Zatrzymaj odsłuch" : "Odsłuchaj") { s.play(c) }.disabled(s.recording || s.busy)
+                    ShareLink(item: s.url(c)) { Label("Eksportuj nagranie", systemImage: "square.and.arrow.up") }
+                    Button(c.transcriptProgress?.finished == true ? "Wykryj zadania z transkrypcji" : c.transcriptProgress == nil ? "Transkrybuj (\(s.engine.label))" : "Wznów transkrypcję") {
+                        if c.transcriptProgress == nil && !c.text.isEmpty { resetConfirm = true } else { Task { await s.transcribe(c) } }
+                    }.disabled(s.busy || s.recording)
+                    if s.processingID == id { AnalysisProgressView() }
+                }
+                if let p = c.transcriptProgress {
+                    Section("Postęp transkrypcji") {
+                        Text("Zapisane fragmenty: \(p.next)/\(p.total)")
+                        if p.parts.contains(where: { $0.isEmpty }) { Text("Fragmenty bez rozpoznanego tekstu: \(p.parts.filter { $0.isEmpty }.count)").font(.caption).foregroundStyle(.secondary) }
+                        if !p.finished { Text(p.text).font(.caption).textSelection(.enabled) }
+                        Button("Rozpocznij transkrypcję od nowa", role: .destructive) { resetConfirm = true }.disabled(s.busy || s.recording)
+                    }
+                }
+                Section("Zadania z rozmowy") {
+                    Button("Wykryj zadania") { s.analyze(c.text, base: c.date) }.disabled(c.text.isEmpty || s.busy || s.recording)
+                }
+                Section("Notatka / transkrypcja") {
+                    TextEditor(text: Binding(get: { s.data.conversations.first(where: {$0.id == id})?.text ?? "" }, set: { s.updateText(id, $0) }))
+                        .frame(minHeight: 160).disabled(s.processingID == id)
+                }
             }.navigationTitle("Rozmowa")
+                .confirmationDialog("Usunąć zapisany postęp transkrypcji? Nagranie pozostanie. Po ukończeniu nowy tekst zastąpi poprzedni.", isPresented: $resetConfirm, titleVisibility: .visible) {
+                    Button("Zacznij od nowa", role: .destructive) { s.resetTranscription(id); Task { await s.transcribe(c) } }
+                    Button("Anuluj", role: .cancel) {}
+                }
         } else { Text("Brak rozmowy") }
     }
 }
@@ -242,7 +329,7 @@ struct TasksView: View {
     @State private var timed = false
     @State private var due = Date().addingTimeInterval(3600)
     var body: some View {
-        List { if s.data.tasks.isEmpty { Text("Brak zadań. Dodaj pierwsze przyciskiem +.") }; if s.todayOnly { Text("Tylko otwarte zadania na dziś").font(.caption).foregroundStyle(.secondary) }; ForEach(s.data.tasks.filter { t in !s.todayOnly || (!t.done && (t.due.map { Calendar.current.isDateInToday($0) } ?? false)) }) { t in HStack { Button { s.toggle(t) } label: { Image(systemName: t.done ? "checkmark.circle.fill" : "circle").font(.title2) }.buttonStyle(.borderless); VStack(alignment: .leading) { Text(t.title).strikethrough(t.done); if let due = t.due { Text(due.formatted(date: .abbreviated, time: t.dateOnly == true ? .omitted : .shortened)).font(.caption).foregroundStyle(.secondary) } } }.swipeActions { Button(role: .destructive) { s.deleteTask(t) } label: { Label("Usuń", systemImage: "trash") } } } }.navigationTitle("Zadania").toolbar { Button { s.todayOnly.toggle() } label: { Image(systemName: s.todayOnly ? "calendar.circle.fill" : "calendar.circle") }.accessibilityLabel(s.todayOnly ? "Pokaż wszystkie" : "Pokaż dzisiejsze"); Button { s.tab = 0; Task { await s.start(voice: true) } } label: { Image(systemName: "mic.fill") }.disabled(s.busy || s.recording); Button { title = ""; timed = false; due = Date().addingTimeInterval(3600); adding = true } label: { Image(systemName: "plus") } }.sheet(isPresented: $adding) { NavigationStack { Form { TextField("Co masz zrobić?", text: $title); Toggle("Przypomnienie", isOn: $timed); if timed { DatePicker("Termin", selection: $due, in: Date()...) } }.navigationTitle("Nowe zadanie").toolbar { ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { adding = false } }; ToolbarItem(placement: .confirmationAction) { Button("Zapisz") { let name = title.trimmingCharacters(in: .whitespacesAndNewlines); let date = timed ? due : nil; adding = false; Task { await s.addTask(name, due: date) } }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) } } } }
+        List { if s.data.tasks.isEmpty { Text("Brak zadań. Dodaj pierwsze przyciskiem +.") }; if s.todayOnly { Text("Tylko otwarte zadania na dziś").font(.caption).foregroundStyle(.secondary) }; ForEach(s.data.tasks.filter { t in !s.todayOnly || (!t.done && (t.due.map { Calendar.current.isDateInToday($0) } ?? false)) }) { t in HStack { Button { s.toggle(t) } label: { Image(systemName: t.done ? "checkmark.circle.fill" : "circle").font(.title2) }.buttonStyle(.borderless); VStack(alignment: .leading) { Text(t.title).strikethrough(t.done); if let due = t.due { Text(due.formatted(date: .abbreviated, time: t.dateOnly == true ? .omitted : .shortened)).font(.caption).foregroundStyle(.secondary) } } }.swipeActions { Button(role: .destructive) { s.deleteTask(t) } label: { Label("Usuń", systemImage: "trash") } } } }.navigationTitle("Zadania").toolbar { Button { s.readTasks(today: s.todayOnly) } label: { Image(systemName: "speaker.wave.2") }.disabled(s.recording || s.busy); Button { s.todayOnly.toggle() } label: { Image(systemName: s.todayOnly ? "calendar.circle.fill" : "calendar.circle") }.accessibilityLabel(s.todayOnly ? "Pokaż wszystkie" : "Pokaż dzisiejsze"); Button { s.tab = 0; Task { await s.start(voice: true) } } label: { Image(systemName: "mic.fill") }.disabled(s.busy || s.recording); Button { title = ""; timed = false; due = Date().addingTimeInterval(3600); adding = true } label: { Image(systemName: "plus") } }.sheet(isPresented: $adding) { NavigationStack { Form { TextField("Co masz zrobić?", text: $title); Toggle("Przypomnienie", isOn: $timed); if timed { DatePicker("Termin", selection: $due, in: Date()...) } }.navigationTitle("Nowe zadanie").toolbar { ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { adding = false } }; ToolbarItem(placement: .confirmationAction) { Button("Zapisz") { let name = title.trimmingCharacters(in: .whitespacesAndNewlines); let date = timed ? due : nil; adding = false; Task { await s.addTask(name, due: date) } }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) } } } }
     }
 }
 
@@ -270,5 +357,36 @@ struct DraftReviewView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Zapisz") { Task { await s.saveDrafts() } }.disabled(!s.drafts.contains { $0.selected && !TaskParser.clean($0.title).isEmpty }) }
             }
         }
+    }
+}
+
+struct AnalysisProgressView: View {
+    @EnvironmentObject var s: JaraStore
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let id = s.processingID, let p = s.data.conversations.first(where: {$0.id == id})?.transcriptProgress {
+                ProgressView(value: Double(p.next), total: Double(p.total))
+                Text("\(p.next)/\(p.total) · \(Int(Double(p.next)/Double(p.total)*100))%")
+            } else { ProgressView() }
+            Text(s.processingStatus.isEmpty ? "Przygotowywanie…" : s.processingStatus).font(.caption)
+            if s.processingID != nil { Button("Wstrzymaj analizę") { s.pauseTranscription() }.disabled(s.pauseRequested) }
+        }
+    }
+}
+struct SettingsView: View {
+    @EnvironmentObject var s: JaraStore
+    var body: some View {
+        Form {
+            Section("Rozpoznawanie mowy") {
+                Picker("Silnik", selection: $s.engine) {
+                    Text(SpeechEngine.apple.label).tag(SpeechEngine.apple)
+                    if LocalSpeech.whisperAvailable { Text(SpeechEngine.whisper.label).tag(SpeechEngine.whisper) }
+                }.disabled(s.busy || s.recording)
+                Text(LocalSpeech.whisperAvailable ? "Whisper wymaga pobrania modelu przy pierwszym użyciu. Dźwięk jest analizowany na telefonie." : "Kompilacja awaryjna: tylko Apple.").font(.caption)
+                Text("Analizuj na odblokowanym ekranie. Po przerwaniu można wznowić od ostatniego zapisanego fragmentu.").font(.caption)
+            }
+            Section("Głos JARY") { Toggle("Odpowiedzi głosowe", isOn: $s.spokenReplies); Button("Posłuchaj głosu") { s.speak("Cześć, jestem Jara. Mogę odczytać Twoje zadania.") }.disabled(s.recording || s.busy) }
+            Section("JARA Native 0.3") { Text("Nagrania i dane lokalne. Bez płatnego API. Zadania są rozpoznawane przez reguły językowe i wymagają zatwierdzenia. Nagrywaj za wiedzą rozmówców.") }
+        }.navigationTitle("Więcej")
     }
 }

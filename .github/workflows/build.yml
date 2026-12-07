@@ -1,23 +1,31 @@
 name: Zbuduj JARA IPA
 on:
   workflow_dispatch:
+    inputs:
+      apple_only:
+        description: "Awaryjna kompilacja bez WhisperKit"
+        type: boolean
+        default: false
   push:
     branches: [main]
 permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
-    timeout-minutes: 25
+    runs-on: macos-15-intel
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Testy rozpoznawania zadan
         run: |
-          swiftc Jara/TaskParser.swift Tests/main.swift -o /tmp/jara-tests
+          swiftc Jara/TaskParser.swift Jara/TranscriptionState.swift Jara/StoredModels.swift Tests/main.swift -o /tmp/jara-tests
           /tmp/jara-tests
       - name: Przygotuj projekt
         run: |
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
+          if [ "${{ inputs.apple_only }}" = "true" ]; then
+            ruby -ryaml -e 'p="project.yml"; d=YAML.load_file(p); d.delete("packages"); d["targets"]["Jara"].delete("dependencies"); File.write(p,YAML.dump(d))'
+          fi
           xcodegen generate
       - name: Kompilacja iOS
         run: |
@@ -27,10 +35,10 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Jara.app Payload/
-          /usr/bin/ditto -c -k --keepParent Payload JARA-Native-0.2.ipa
-          unzip -l JARA-Native-0.2.ipa
+          /usr/bin/ditto -c -k --keepParent Payload JARA-Native-0.3.ipa
+          unzip -l JARA-Native-0.3.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: JARA-Native-0.2
-          path: JARA-Native-0.2.ipa
+          name: JARA-Native-0.3${{ inputs.apple_only && '-Apple-only' || '' }}
+          path: JARA-Native-0.3.ipa
           if-no-files-found: error

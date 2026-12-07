@@ -26,3 +26,29 @@ test("miniona godzina bez daty", f.count == 1 && f[0].due == nil)
 
 test("negacja", drafts("Nie muszę zamawiać magnesów.").isEmpty)
 test("nieznana komenda nawigacyjna", drafts("Pokaż pogodę", true).isEmpty)
+
+var p = TranscriptProgress(duration: 1800)
+test("30 minut = 72 fragmenty", p.total == 72 && p.next == 0)
+test("przedział 71", p.interval(at: 71).0 == 1775 && p.interval(at: 71).1 == 25)
+let long = TranscriptProgress(duration: 8*3600)
+test("8 godzin = 1152 fragmenty", long.total == 1152)
+let short = TranscriptProgress(duration: 26.25)
+test("niepełny ostatni fragment", short.total == 2 && short.interval(at: 1).1 == 1.25)
+p.append("Muszę wycenić obudowy.", engine: .apple)
+p.append("", engine: .apple)
+let restored = try JSONDecoder().decode(TranscriptProgress.self, from: JSONEncoder().encode(p))
+test("wznowienie z JSON", restored == p && restored.next == 2 && !restored.finished)
+p.append("Trzeba zamówić magnesy.", engine: .whisper)
+test("zmiana silnika zachowuje wcześniejszy tekst", p.engines == [.apple,.apple,.whisper] && p.text == "Muszę wycenić obudowy.\nTrzeba zamówić magnesy.")
+test("zadania z wielu fragmentów", drafts(p.text).count == 2)
+var one = TranscriptProgress(duration: 1)
+one.append("Test", engine: .apple); one.append("Nadmiar", engine: .whisper)
+test("koniec i brak nadpisania", one.finished && one.text == "Test" && one.next == 1)
+let old = """
+{"conversations":[{"id":"AAAAAAAA-AAAA-AAAA-AAAA-AAAAAAAAAAAA","date":0,"file":"old.m4a","text":"notatka","isCommand":false}],"tasks":[{"id":"BBBBBBBB-BBBB-BBBB-BBBB-BBBBBBBBBBBB","title":"Stare zadanie","done":false}]}
+"""
+let legacy = try JSONDecoder().decode(Stored.self, from: Data(old.utf8))
+test("migracja 0.2 bez utraty zadań i notatek", legacy.conversations[0].transcriptProgress == nil && legacy.conversations[0].text == "notatka" && legacy.conversations[0].file == "old.m4a" && legacy.tasks[0].title == "Stare zadanie")
+var migrated = legacy; migrated.conversations[0].transcriptProgress = p
+let roundTrip = try JSONDecoder().decode(Stored.self, from: JSONEncoder().encode(migrated))
+test("utrwalanie stanu 0.3", roundTrip.conversations[0].transcriptProgress == p && roundTrip.tasks.count == 1 && roundTrip.conversations[0].id == legacy.conversations[0].id)
