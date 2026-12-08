@@ -1,0 +1,113 @@
+[main.TaskDraft(id: DB699BDA-C364-4FE3-89D3-FFEA9FE1009E, title: "Zadzwonił do dostawcy", due: Optional(2026-12-08 09:00:00 +0000), dateOnly: false, note: "", selected: true, priority: main.TaskPriority.normal)]
+PASS: jutro o 10
+[main.TaskDraft(id: 99E8C768-29E7-4ABC-A586-D572A1769C35, title: "Wycenić obudowy do PRO", due: nil, dateOnly: false, note: "Brak pewnego terminu — możesz go ustawić.", selected: true, priority: main.TaskPriority.normal), main.TaskDraft(id: 8A77B839-A5E2-44ED-A9D7-A094AA435C8C, title: "Zamówić magnesy", due: Optional(2026-12-07 23:00:00 +0000), dateOnly: true, note: "Rozpoznano dzień bez godziny; bez powiadomienia do czasu ustawienia godziny.", selected: true, priority: main.TaskPriority.normal)]
+PASS: dwa zadania
+[main.TaskDraft(id: 6443FC2C-C159-4C3E-A551-54F1374953BD, title: "Zadzwonić do Firmao", due: Optional(2026-12-07 08:00:00 +0000), dateOnly: false, note: "", selected: true, priority: main.TaskPriority.normal)]
+PASS: za godzinę
+[main.TaskDraft(id: B3874F93-6152-46CD-AA33-8B374919C305, title: "Zadzwonić do Piotra", due: Optional(2026-12-08 09:00:00 +0000), dateOnly: false, note: "", selected: true, priority: main.TaskPriority.normal)]
+PASS: godzina słownie
+PASS: godzina z minutami
+PASS: rozmowa bez polecenia
+PASS: polecenie nawigacji
+PASS: dzisiejsze
+PASS: rozmowy
+PASS: miniona godzina bez daty
+PASS: negacja
+PASS: nieznana komenda nawigacyjna
+PASS: 30 minut = 72 fragmenty
+PASS: przedział 71
+PASS: 8 godzin = 1152 fragmenty
+PASS: niepełny ostatni fragment
+PASS: wznowienie z JSON
+PASS: zmiana silnika zachowuje wcześniejszy tekst
+PASS: zadania z wielu fragmentów
+PASS: koniec i brak nadpisania
+PASS: migracja 0.2 bez utraty zadań i notatek
+PASS: utrwalanie stanu 0.3
+PASS: import pełnego opisu i zadań
+PASS: import bloku Markdown
+PASS: odrzucenie obcego identyfikatora
+PASS: odrzucenie niepełnego JSON
+PASS: odrzucenie błędnego formatu
+PASS: odrzucenie pojedynczego słowa
+PASS: odrzucenie nieprawidłowej daty
+PASS: godzina z przesunięciem strefy
+PASS: dzień bez godziny
+PASS: zatwierdzanie tylko własnego zadania domyślnie
+PASS: wykrywanie zapisanego wykonanego zadania
+PASS: duplikaty propozycji
+PASS: zapis spotkania z datą źródłową
+PASS: zapis wyłącznie zatwierdzonego zadania
+PASS: powiązanie z istniejącym i nowym zadaniem
+PASS: pozostawienie odrzuconych propozycji w opisie
+PASS: ponowny import bez duplikatów
+PASS: zapis spotkania bez zadań
+PASS: wyszukiwarka bez polskich znaków
+PASS: utrwalanie spotkań i powiązań
+PASS: odczyt starszego stanu bez spotkań
+PASS: eksport pełnego tekstu i instrukcji bez listy zadań
+PASS: opcjonalny eksport zapisanych zadań
+PASS: cytat źródłowy w transkrypcji
+PASS: brak cytatu nie zaznacza zadania
+PASS: spotkania posortowane od najnowszego
+PASS: starsze zadania: domyślny normalny, brak fikcyjnej daty i źródła
+PASS: priorytet malejąco
+PASS: priorytet rosnąco
+PASS: termin najbliższy: bez terminu na końcu
+PASS: termin najdalszy: bez terminu na końcu
+PASS: najnowsze
+PASS: najstarsze: starsze dane przed nowymi
+PASS: alfabetycznie A-Z
+PASS: alfabetycznie Z-A
+PASS: wyszukiwanie bez znaków diakrytycznych i wielowyrazowe
+PASS: filtry łączne
+PASS: zaległe nie obejmują wykonanych i całego dzisiejszego dnia
+PASS: filtr dzisiaj
+PASS: filtr jutro
+PASS: filtr 7 dni
+PASS: przyszłe z całym dzisiejszym dniem
+PASS: bez terminu
+PASS: z terminem
+PASS: wykonane
+PASS: źródło głosowe
+PASS: brak dopasowań
+PASS: zapis priorytetu i źródła
+PASS: priorytet z analizy ChatGPT
+PASS: wyszukiwanie kontekstu spotkania
+PASS: ponowne powiązanie nie zmienia priorytetu
+PASS: instrukcja priorytetów w eksporcie
+[main.MeetingDraft(id: 0E9C0A3E-3811-4D05-8D1C-5187BB3018F5, title: "Wycenić 200 obudów do PRO", owner: nil, due: Optional(2026-12-10 11:00:00 +0000), dateOnly: false, context: "Propozycja lokalna. Sprawdź adresata, kontekst i termin. Zaproponowano wspólny termin z maila — sprawdź, czy dotyczy tego zadania.", evidence: "Mariusz, potrzebujemy wyceny 200 obudów do PRO.", existingID: nil, selected: false, priority: main.TaskPriority.normal), main.MeetingDraft(id: BD13BEAF-9EB0-4B24-BEA4-B6786D68235B, title: "Sprawdzić dostępność procesorów", owner: nil, due: Optional(2026-12-10 11:00:00 +0000), dateOnly: false, context: "Propozycja lokalna. Sprawdź adresata, kontekst i termin. Zaproponowano wspólny termin z maila — sprawdź, czy dotyczy tego zadania.", evidence: "Sprawdź również dostępność procesorów.", existingID: nil, selected: false, priority: main.TaskPriority.normal)]
+PASS: foto: dwie kompletne propozycje
+PASS: foto: wspólny termin czwartek 12
+PASS: foto: lokalne propozycje wymagają zatwierdzenia
+PASS: foto: nie tworzy polecenia z samego czasownika
+PASS: foto: negacje, pytania i cytowana historia
+PASS: foto: dwa polecenia w zdaniu
+PASS: foto: brak wymyślonej daty
+PASS: foto: zapis tylko zatwierdzonego zadania
+PASS: foto: źródło z obrazem i kontekstem
+PASS: foto: ponowny zapis nie dubluje zadań
+PASS: foto: filtr źródła i wyszukiwanie OCR
+PASS: foto: metadane po ponownym odczycie
+PASS: foto: starsze zadania nie mają zdjęć
+PASS: foto: eksport z identyfikatorem i instrukcją, bez listy zadań
+PASS: foto: poprawny import JSON
+PASS: foto: odrzuca zły identyfikator
+PASS: foto: odrzuca format spotkania
+PASS: foto: odrzuca błędny JSON
+PASS: foto: akceptuje blok markdown
+PASS: SIWC: callback code and issued client
+PASS: SIWC: rejects bad state
+PASS: SIWC: rejects different registered client
+PASS: SIWC: rejects missing client
+PASS: SIWC: denies access_denied
+PASS: SIWC: rejects duplicate state
+PASS: SIWC: rejects remote callback
+PASS: SIWC: scope exact match
+PASS: SIWC: base64url roundtrip
+PASS: SIWC: form encodes reserved characters
+PASS: SIWC: request store false and stream true
+PASS: SIWC: incomplete stream rejected
+PASS: SIWC: completed stream joined
+PASS: SIWC: limit failure rejected
+PASS: SIWC: RSA DER positive integer

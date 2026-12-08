@@ -22,6 +22,8 @@
 	<string>$(CURRENT_PROJECT_VERSION)</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Jara fotografuje maile i dokumenty na Twoje żądanie, aby odczytać zadania.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Jara nagrywa rozmowy wyłącznie po Twoim uruchomieniu.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>

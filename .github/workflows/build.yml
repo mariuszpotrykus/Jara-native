@@ -18,7 +18,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Testy rozpoznawania zadan
         run: |
-          swiftc Jara/TaskParser.swift Jara/TranscriptionState.swift Jara/StoredModels.swift Tests/main.swift -o /tmp/jara-tests
+          swiftc Jara/TaskParser.swift Jara/TaskListLogic.swift Jara/TranscriptionState.swift Jara/StoredModels.swift Jara/MeetingAnalysis.swift Jara/PhotoTaskLogic.swift Jara/ChatGPTProtocol.swift Tests/main.swift -o /tmp/jara-tests
           /tmp/jara-tests
       - name: Przygotuj projekt
         run: |
@@ -35,10 +35,10 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Jara.app Payload/
-          /usr/bin/ditto -c -k --keepParent Payload JARA-Native-0.3.ipa
-          unzip -l JARA-Native-0.3.ipa
+          /usr/bin/ditto -c -k --keepParent Payload JARA-Native-0.6.ipa
+          unzip -l JARA-Native-0.6.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: JARA-Native-0.3${{ inputs.apple_only && '-Apple-only' || '' }}
-          path: JARA-Native-0.3.ipa
+          name: JARA-Native-0.6${{ inputs.apple_only && '-Apple-only' || '' }}
+          path: JARA-Native-0.6.ipa
           if-no-files-found: error

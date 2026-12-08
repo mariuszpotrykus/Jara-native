@@ -1,24 +1,86 @@
-# JARA AI Native 0.3 — aktualizacja 0.2
+# JARA AI Native 0.6 — eksperymentalne Sign in with ChatGPT
 
-Natywna aplikacja iOS 17+, bez płatnego API. Zachowany bundle ID `pl.jara.personal.native`, katalog Documents/Jara, plik state.json oraz format dotychczasowych nagrań. Zmiany w formacie danych są opcjonalne i zgodne z 0.2. Przed aktualizacją wyeksportuj ważne nagrania (Rozmowy → Eksportuj nagranie); nie usuwaj starej aplikacji.
+Kompletna aktualizacja na bazie 0.5. Identyfikator aplikacji i format bazy danych bez zmian. Nie odinstalowuj starej wersji; zachowaj kopię ważnych danych. Kompilacja przez GitHub Actions (macos-15-intel); IPA instaluj tym samym kontem i ustawieniami w Sideloadly.
 
-## Aktualizacja (Windows)
-1. W GitHub Desktop wybierz Jara-native i wykonaj Fetch/Pull origin (uwzględnij zmianę workflow na macos-15-intel).
-2. Repository → Show in Explorer. Skopiuj zawartość ZIP do katalogu repozytorium, zastępując pliki. Zachowaj `.git` i uwzględnij `.github`.
-3. Commit to main: `JARA Native 0.3` → Push origin.
-4. https://github.com/mariuszpotrykus/Jara-native/actions → najnowsza kompilacja → Artifacts → JARA-Native-0.3. Rozpakuj ZIP.
-5. Sideloadly: ten sam Apple ID i ustawienia identyfikatora jak w 0.2. Wybierz iPhone (Wi-Fi jeżeli sparowany, w przeciwnym razie USB), przeciągnij IPA i Start. Nie odinstalowuj 0.2. Aktualizacja danych zależy od zgodności podpisu/identyfikatora.
+## Pierwszy test (bez danych firmowych)
+1. Więcej → Połącz ChatGPT (eksperyment). Przed logowaniem sprawdź ustawienia użycia planu i kredytów w ChatGPT; aplikacja nie może samodzielnie zagwarantować, że serwer nie zużyje posiadanych kredytów. Nie kupuje kredytów i nie ma płatnego klucza API ani płatnego fallbacku.
+2. Continue with ChatGPT → przejdź do logowania. Loguj się tylko w oficjalnym systemowym oknie OpenAI; nie wpisuj hasła do JARY. Wybierz konto i udziel zgody na wykorzystanie planu (nie tylko tożsamości).
+3. Po powrocie do JARY sprawdź komunikat. Jeśli jest zgoda na plan, wybierz „Pobierz modele z konta”, wybierz dostępny model i „Wyślij próbne zapytanie”. Oczekiwany tekst: JARA połączona.
+4. Jeśli test przejdzie, otwórz zapisaną transkrypcję → Analiza ChatGPT → Analizuj bezpośrednio w ChatGPT. Potwierdź udostępnienie tekstu. Wynik przechodzi przez istniejący importer, sprawdzanie identyfikatora, cytatów i duplikatów. Zatwierdź zadania i zapisz spotkanie. Analogicznie w Zadania → + → Zdjęcia, zrzuty lub tekst po lokalnym odczycie OCR. Oryginalny dźwięk i zdjęcia nie są wysyłane przez integrację 0.6.
+5. Więcej → Porozmawiaj z Jarą: zadaj pytanie, opcjonalnie dołącz do 100 zadań i 10 opisów spotkań. Odpowiedź można odsłuchać. To pytania niezależne, bez automatycznych zmian danych, bez ciągłego czuwania i bez historii wieloturowej.
+6. Jeżeli logowanie lub test nie zadziała, skopiuj komunikat statusu bez URL, kodu, tokenów, adresu e-mail i haseł. Nadal działa ręczny eksport/import z wersji 0.5. Nie próbuj wklejać tokenu z przeglądarki do aplikacji.
 
-## Test na iPhonie
-- Więcej → Silnik: Apple (domyślny) lub Whisper Tiny. Model Whisper musi zostać pobrany przy pierwszym użyciu; nie jest zawarty w IPA. Pierwsze uruchomienie może wymagać internetu i wolnego miejsca. Nie używa płatnego API do analizy.
-- Rozmowy → otwórz wcześniejsze nagranie → Transkrybuj. Stary tekst jest zastępowany dopiero po ukończeniu nowego przetwarzania. Nagranie źródłowe nie jest modyfikowane.
-- Długość fragmentu: 25 s (30 min = 72). Po każdym zakończonym fragmencie stan zapisywany atomowo. Błąd rozpoznania: do trzech prób; następnie komunikat i opcja wznowienia. Apple ma limit czasu 90 s na próbę. Fragmenty zgłoszone przez Apple jako brak mowy mogą być puste. Granice fragmentów mogą przecinać słowa; sprawdź tekst i sugestie.
-- Analizuj na aktywnym ekranie. Wstrzymaj analizę i wróć do rozmowy → Wznów transkrypcję. Nie gwarantujemy pracy AI przy blokadzie; zapisany postęp nie wymaga ponownego liczenia wcześniejszych części. Zmiana silnika dotyczy pozostałych części. Przetwarzanie Whispera może potrwać i przy wstrzymaniu kończy bieżącą operację.
-- Po zakończeniu pojawiają się propozycje zadań, które zatwierdzasz. Polecenia głosowe oraz „Pokaż zadania” / „Co mam dzisiaj do zrobienia?” odczytują listę (do 15 pozycji). Więcej → Odpowiedzi głosowe pozwala wyłączyć dźwięk.
-- Apple i Whisper to silniki mowy, a nie LLM. Analiza zadań jest nadal regułowa. Nie identyfikuje wiarygodnie rozmówców; terminy odnoszą się do daty rozpoczęcia nagrania. Nie nagrywaj poufnych rozmów bez uprawnień i wiedzy rozmówców.
+## Ograniczenia i bezpieczeństwo
+- Oficjalny wariant dla aplikacji osobistych/lokalnych wykorzystuje dynamiczną rejestrację i callback HTTP 127.0.0.1. Wersja 0.6 eksperymentalnie uruchamia ten wariant na iOS z ASWebAuthenticationSession i lokalnym listenerem; nie potwierdzono, czy iOS/Sideloadly pozwoli na całą ścieżkę. Standardowa integracja mobilna to osobna ścieżka rejestracji klienta i HTTPS Universal Links, nie została wdrożona. Jeśli iOS nie odbierze callbacku, po 180 sekundach próba zostanie anulowana. Nie zakładamy, że logowanie działa na telefonie przed testem.
+- OAuth: losowe state, nonce, PKCE S256, wymiana kodu z właściwym client_id, sprawdzenie RS256/JWKS, issuer, audience, expiry i nonce, kontrola scope chatgpt.tokens.use.direct. Tokeny w Keychain, bez logów i bez synchronizacji z OneDrive. Jedno konto w tym prototypie; brak przełączania workspace/kont. Odświeżanie tokenu przed żądaniem i wylogowanie z próbą odwołania sesji; w razie niepowodzenia wylogowania zdalnego odłącz aplikację w ustawieniach ChatGPT.
+- Publiczny endpoint Responses API, store=false, stream=true. Brak automatycznego zakupu kredytów, automatycznych powtórek zapytań lub płatnego fallbacku. Limity i dostępność zależą od przyznanych uprawnień, planu i wybranego modelu. Ręczne polecenia głosowe, nagrywanie i transkrypcja pozostają jak w 0.5. Chat nie ma automatycznego dostępu do historii i pamięci konta ChatGPT.
+- Przesyłanie danych do OpenAI tylko po potwierdzeniu. Nagrania i obrazy pozostają w telefonie; przesyłany jest tekst oraz opcjonalnie wskazany kontekst zadań. Nie jest to pełny audyt bezpieczeństwa. Testuj wyłącznie na danych niepoufnych.
 
-## Weryfikacja
-- 22 testy Swift wykonane w Linux: parser (12), podział/wznowienie/migracja (10). Kontrola składni wszystkich plików Swift.
-- Nie wykonano kompilacji Xcode, pobrania zależności WhisperKit 0.9.0 ani testu na fizycznym iPhonie. W środowisku przygotowania nie ma SDK iOS ani sieci do GitHuba. Integracja WhisperKit eksperymentalna. Link: https://github.com/argmaxinc/WhisperKit .
-- W razie błędu rozwiązywania zależności lub kompilacji WhisperKit: Actions → Zbuduj JARA IPA → Run workflow → apple_only = true. Powstanie awaryjny IPA z dzieleniem nagrań, zapisem postępu i odpowiedziami głosowymi, bez Whispera. W Więcej będzie to jasno oznaczone. Prześlij log błędu pełnej kompilacji.
-- GitHub Actions zachowuje macos-15-intel, wybrany po problemach z kolejką wersji 0.2. Nie gwarantuje to dostępności maszyny.
+## Kontrola
+108/108 testów logiki na Linuxie (93 z 0.5 i 15 nowych: callback, stan, uprawnienie, kodowanie, DER, żądanie, strumień i błąd limitu). Kontrola składni wszystkich Swift zaliczona. Nie wykonano kompilacji iOS, testu Security/Keychain, przeglądarki, faktycznego OAuth ani żądania OpenAI z kontem użytkownika. Nie ma gwarancji zgodności integracji z iOS. W CI nowe testy weryfikowane przed kompilacją IPA.
+
+Dokumentacja: https://developers.openai.com/siwc/token-sharing-open-source/sign-in ; https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference ; https://developers.openai.com/siwc/native-mobile ; https://developers.openai.com/siwc/token-sharing-open-source/profiles-and-sessions ; https://developers.openai.com/siwc/token-sharing-open-source/preview-limitations .
+
+---
+
+## Dokumentacja 0.5 (zachowana)
+
+# JARA AI Native 0.5 — zadania ze zdjęć
+
+Aktualizacja kompletna, na bazie 0.4.1. Zachowano identyfikator `pl.jara.personal.native`, nagrania, transkrypcję, spotkania, integrację ChatGPT, priorytety, sortowanie i filtry. Przed aktualizacją zabezpiecz ważne dane; podpisuj tym samym kontem i identyfikatorem.
+
+## Nowość 0.5: zadania ze zdjęć, zrzutów i tekstu
+1. Zadania → + → Zdjęcia, zrzuty lub tekst.
+2. Zrób zdjęcie albo wybierz do 8 zdjęć z galerii. Możesz także wkleić tekst.
+3. Apple Vision lokalnie odczytuje tekst; aplikacja proponuje proste zadania. Ustaw datę wiadomości, jeżeli terminy są względne. W razie potrzeby popraw tekst i użyj „Wygeneruj zadania lokalnie”.
+4. Zaznacz właściwe propozycje, popraw tytuły, terminy i priorytety. Niepewne zadania pozostają odznaczone. Lokalny mechanizm nie jest modelem językowym i może pominąć zadanie albo błędnie ustalić jego kontekst. Złożony mail przekaż do ChatGPT.
+5. Opcjonalnie skopiuj tekst i instrukcję do ChatGPT, a następnie wklej odpowiedź w sekcji 3. Format JARA_AI_PHOTO_RESULT_V1, odrębny od analizy spotkania. Identyfikator zmienia się po edycji źródła lub daty. Lista dotychczasowych zadań jest opcjonalna.
+6. Zapisz. Zatwierdzone zadania mają źródło Zdjęcie lub Tekst; można je filtrować i wyszukiwać również po treści źródła. Dotknij zadania → Otwórz zdjęcia i tekst, by wrócić do źródła.
+
+Zdjęcia są zapisywane lokalnie jako JPEG o boku do 2600 px (nie pełne oryginały), raz na zatwierdzoną partię. Usunięcie ostatniego powiązanego zadania usuwa pliki zdjęć. Bez osobnego modelu AI i bez płatnego API. Wysyłka tekstu do ChatGPT wymaga internetu, Twojej zgody i uprawnień do udostępniania treści. Brak automatycznej komunikacji zwrotnej bez API. Nie ma jeszcze rozszerzenia udostępniania z galerii do Jary ani importu PDF.
+
+## Kontrola wersji 0.5
+- 93 testy logiki Swift (74 dotychczasowe i 19 nowych), wykonane na Linuxie; wszystkie zaliczone.
+- Kontrola składni wszystkich plików Swift: zaliczona. Nie wykonano kompilacji iOS ani testu aparatu, galerii, OCR, powiadomień lub UI na fizycznym iPhonie. Wymaga kompilacji GitHub Actions i testu użytkownika. Języki OCR wybierane według obsługi na danym urządzeniu, z preferencją polskiego i angielskiego.
+- Instalacja: GitHub Desktop → Fetch/Pull origin przed kopiowaniem → zastąp pliki repozytorium → Commit to main `JARA Native 0.5` → Push origin → Actions → Artifacts `JARA-Native-0.5` → rozpakuj IPA → Sideloadly. Nie odinstalowuj starej wersji.
+
+---
+
+## Dokumentacja funkcji 0.4.1 (zachowane)
+
+
+Aktualizacja istniejącej 0.3. Zachowano identyfikator `pl.jara.personal.native`, katalog Documents/Jara, plik state.json, transkrypcję Apple/Whisper oraz mechanizm nagrywania. Nowe pole `meetings` jest opcjonalne, więc poprzedni stan danych jest odczytywany bez migracji destrukcyjnej. Przed aktualizacją zabezpiecz ważne nagrania; nie usuwaj aplikacji.
+
+## Nowa zakładka Zadania (0.4.1)
+- Wyszukiwanie tekstowe bez rozróżniania wielkości liter i polskich znaków, również w powiązanym tytule i kontekście spotkania, terminie, priorytecie, statusie i źródle zadania. Wszystkie wpisane słowa muszą pasować.
+- Sortowanie w obu kierunkach według priorytetu, terminu, kolejności utworzenia i nazwy. Zadania bez terminu są na końcu przy sortowaniu terminów. Dla starszych zadań bez daty utworzenia używana jest zapisana kolejność listy, bez wymyślania daty. Wybrany sposób sortowania jest zapamiętywany.
+- Filtry łączone: status (wszystkie, otwarte, wykonane), termin (dowolny, zaległe, dzisiaj, jutro, najbliższe 7 dni włącznie z dzisiaj, przyszłe, bez terminu, z terminem), priorytet oraz źródło (ręczne, głosowe, spotkanie, nieznane). Liczniki pokazują wszystkie otwarte, pilne i zaległe; lista podaje liczbę widocznych zadań. Filtry można wyczyścić.
+- Cztery priorytety: niski, normalny, wysoki, pilny. Wybierz trzy kropki przy zadaniu, aby szybko zmienić priorytet, lub stuknij tytuł, aby edytować zadanie, termin i stan wykonania. Priorytet dostępny także przy tworzeniu i zatwierdzaniu zadań głosowych i z ChatGPT. Istniejące zadania nie są zmieniane przez import spotkania.
+- Nowe zadania mają opcjonalny priorytet, datę utworzenia i źródło. Stare zachowują dane; domyślny priorytet normalny, źródło nieznane (chyba że powiązano je ze spotkaniem). Termin obejmujący tylko dzień staje się zaległy następnego dnia. Zmiana tytułu, terminu lub statusu aktualizuje przypomnienia systemowe; ponowne otwarcie zadania z przyszłym terminem przywraca przypomnienie. Priorytet nie zmienia terminu powiadomienia.
+- Format JARA_AI_RESULT_V1 zachowano: nowe opcjonalne pole `priority` przyjmuje `low`, `normal`, `high`, `urgent`. Brak pola oznacza normalny priorytet (lub zapisany priorytet już istniejącego zadania).
+- Testy logiki nie zastępują kompilacji i testów SwiftUI oraz powiadomień na iPhonie. Weryfikacja obejmuje osiem trybów sortowania, kombinacje filtrów, wyszukiwanie, zgodność starszych danych oraz import i utrwalanie priorytetu. 
+
+## Jak korzystać
+1. Nagraj rozmowę i zakończ z transkrypcją (działający mechanizm 0.3). Przy dłuższych nagraniach pozostaw ekran odblokowany podczas transkrypcji. Wznawianie postępu pozostaje dostępne.
+2. Rozmowy → wybierz spotkanie → Przekaż tekst do analizy do ChatGPT. Jeżeli masz starszą ukończoną transkrypcję, możesz od razu użyć jej do eksportu. Niepełna transkrypcja z zapisanym postępem nie jest eksportowana jako pełna rozmowa.
+3. Opcjonalnie włącz „Dołącz zapisane zadania” (domyślnie wyłączone ze względu na prywatność). Następnie udostępnij tekst. Jeśli ChatGPT nie jest widoczny w systemowym menu, kliknij Kopiuj tekst i instrukcję, otwórz ChatGPT i wklej wiadomość. Nie ma połączenia API ani automatycznego wysyłania bez zgody użytkownika.
+4. ChatGPT otrzymuje pełny tekst, datę, identyfikator i instrukcję JARA_AI_EXPORT_V1. Zwraca JSON JARA_AI_RESULT_V1. Skopiuj cały blok JSON (akceptowany jest także blok Markdown ```json). Przy bardzo długiej transkrypcji mogą wystąpić limity wiadomości ChatGPT; można wkleić instrukcję i tekst w pliku TXT do tego samego czatu, ale zachowaj identyfikator i poproś o jedną końcową analizę. W aplikacji nie ma automatycznego dzielenia eksportu na wiadomości.
+5. Wróć do tego samego nagrania → Wklej ze schowka → Sprawdź analizę. Walidacja sprawdza format, identyfikator nagrania, strukturę, daty oraz tytuły i kontekst zadań. Niepełny JSON jest odrzucany. Nie jest to weryfikacja prawdziwości wszystkich ustaleń.
+6. Porównaj propozycje z istniejącymi zadaniami (również wykonanymi). Zadania Mariusza z odnalezionym cytatem są domyślnie zaznaczone; cudze, niepewne i duplikaty nie tworzą się automatycznie. Możesz edytować tytuł i termin, odznaczyć propozycję lub odłączyć błędnie dopasowane zadanie. Powiązanie istniejącego zadania nie zmienia jego tytułu, terminu ani stanu. Przy ponownym imporcie nie twórz niepotrzebnych kopii.
+7. Zapisz spotkanie i zatwierdzone zadania. Zapis danych jest atomowy; przypomnienia systemowe dla nowych zadań są planowane po zapisie, tylko przy przyszłym terminie z godziną i po udzieleniu uprawnień. Dzień bez godziny nie ustawia przypomnienia. Spotkania zapisują się także wtedy, gdy nie ma żadnych zadań. Ponowny import tego samego nagrania zastępuje jego opis; zapisane wcześniej zadania pozostają.
+8. Zakładka Spotkania: najnowsze na górze; data nagrania, tytuł, opis, decyzje, notatki i zadania (także niezatwierdzone). Wyszukiwarka obejmuje tytuł, datę, opis, decyzje, notatki i treść zadań. Szczegóły pokazują aktualny stan powiązanego zadania oraz link do nagrania.
+
+Zwykłe rozmowy nie uruchamiają już starego parsera zadań. Krótkie polecenia głosowe, głosowe odpowiedzi, powiadomienia i ręczne dodawanie zadań nadal działają jak wcześniej. Nie dodano dodatkowego dużego modelu AI. Dane spotkań pozostają lokalne; tekst wysyłasz do ChatGPT świadomie. Nagrywaj za wiedzą rozmówców; nie przesyłaj poufnych danych bez uprawnień. Daty względne mają być interpretowane według daty nagrania (eksport podaje aktualną strefę urządzenia).
+
+## Aktualizacja przez GitHub Desktop i Sideloadly
+1. W Jara-native zrób Fetch origin i Pull origin **przed skopiowaniem plików**, żeby uniknąć konfliktu build.yml. Jeśli masz lokalne zmiany, zabezpiecz je przed zastąpieniem.
+2. Repository → Show in Explorer. Rozpakuj ZIP i skopiuj jego zawartość do repozytorium, zastępując pliki. Zachowaj `.git`; skopiuj również `.github`.
+3. Commit to main: `JARA Native 0.5` → Push origin.
+4. https://github.com/mariuszpotrykus/Jara-native/actions → zielona kompilacja → Artifacts → JARA-Native-0.5. Rozpakuj pobrany ZIP.
+5. Sideloadly: użyj tego samego Apple ID i ustawień identyfikatora jak poprzednio; wybierz telefon (Wi-Fi jeżeli wykrywa, w przeciwnym razie USB), przeciągnij IPA i Start. Nie odinstalowuj 0.3.
+
+## Weryfikacja i ograniczenia
+- 74 testy Swift wykonane w Linux (48 z 0.4, 26 nowych), w tym import JSON, walidacja terminów, powiązanie z istniejącym zadaniem, odrzucenie pojedynczego słowa, cytaty, zapis/odczyt, ponowny import, sortowanie, wyszukiwanie i zgodność starszych danych. Wszystkie pliki Swift przeszły kontrolę składni.
+- Nie wykonano kompilacji Xcode, testów interfejsu na fizycznym iPhonie ani rzeczywistej wymiany z ChatGPT. Menu udostępniania zależy od aplikacji iOS; kopiowanie/wklejanie jest podstawowym wariantem awaryjnym. Nie testowano jakości analizy rzeczywistych rozmów przez ChatGPT.
+- Zachowano WhisperKit 0.9.0 i maszynę `macos-15-intel`. Jeśli pełna kompilacja nie przejdzie przez WhisperKit, istnieje dotychczasowy wariant awaryjny Actions → Zbuduj JARA IPA → Run workflow → apple_only = true. Wariant ten ma wyłącznie Apple Speech, ale zachowuje moduł spotkań.
+- Nie ma synchronizacji OneDrive ani automatycznego importu odpowiedzi z ChatGPT. Nie jest też możliwa analiza bez internetu w ChatGPT. Nie jest wymagana osobna subskrypcja API, jednak limity konta ChatGPT obowiązują.

@@ -7,6 +7,7 @@ struct TaskDraft: Identifiable, Equatable {
     var dateOnly = false
     var note = ""
     var selected = true
+    var priority: TaskPriority = .normal
 }
 
 enum VoiceIntent: Equatable { case tasks, today, conversations, add }

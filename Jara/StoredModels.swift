@@ -14,8 +14,14 @@ struct Todo: Codable, Identifiable {
     var due: Date?
     var done = false
     var dateOnly: Bool? = nil
+    var priority: TaskPriority? = nil
+    var createdAt: Date? = nil
+    var source: TaskSource? = nil
+    var photoOrigin: PhotoTaskOrigin? = nil
+    var effectivePriority: TaskPriority { priority ?? .normal }
 }
 struct Stored: Codable {
     var conversations: [Conversation] = []
     var tasks: [Todo] = []
+    var meetings: [Meeting]? = nil
 }

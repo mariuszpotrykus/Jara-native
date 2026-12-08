@@ -16,6 +16,7 @@ import UIKit
     @Published var review = false
     @Published var tab = 0
     @Published var todayOnly = false
+    @Published var taskFilterReset = 0
     private var recorder: AVAudioRecorder?
     private var player: AVAudioPlayer?
     private var active: Conversation?
@@ -130,7 +131,7 @@ import UIKit
     func transcribe(_ c: Conversation) async {
         guard !recording, !busy, let index = data.conversations.firstIndex(where: {$0.id == c.id}) else { return }
         if data.conversations[index].transcriptProgress?.finished == true {
-            analyze(data.conversations[index].text, voice: c.isCommand == true, base: c.date); return
+            if c.isCommand == true { analyze(data.conversations[index].text, voice: true, base: c.date) } else { tab = 1; message = "Transkrypcja gotowa. Otwórz rozmowę i przekaż tekst do ChatGPT." }; return
         }
         busy = true; processingID = c.id; pauseRequested = false; stopPlayback(); speaker.stopSpeaking(at: .immediate)
         processingStatus = "Przygotowywanie nagrania…"
@@ -180,7 +181,7 @@ import UIKit
             if progress.finished {
                 busy = false
                 if c.isCommand == true { analyze(progress.text, voice: true, base: c.date) }
-                else { analyze(progress.text, base: c.date) }
+                else { tab = 1; message = "Transkrypcja gotowa. Otwórz rozmowę i przekaż tekst do ChatGPT." }
             } else { message = "Analiza wstrzymana. Zapisano \(progress.next) z \(progress.total) fragmentów. Otwórz rozmowę i wybierz Wznów transkrypcję." }
         } catch {
             if pauseRequested { message = "Analiza wstrzymana. Dotychczasowy postęp jest zapisany." }
@@ -195,8 +196,8 @@ import UIKit
         u.rate = AVSpeechUtteranceDefaultSpeechRate
         speaker.speak(u)
     }
-    func readTasks(today: Bool = false) {
-        let items = data.tasks.filter { !$0.done && (!today || ($0.due.map { Calendar.current.isDateInToday($0) } ?? false)) }
+    func readTasks(today: Bool = false, selection: [Todo]? = nil) {
+        let items = (selection ?? data.tasks).filter { !$0.done && (!today || ($0.due.map { Calendar.current.isDateInToday($0) } ?? false)) }
         if items.isEmpty { speak("Nie masz otwartych zadań" + (today ? " na dziś." : ".")); return }
         speak("Masz \(items.count) otwartych zadań. " + items.prefix(15).map { task in
             task.title + (task.due.map { ", termin " + $0.formatted(date: .abbreviated, time: task.dateOnly == true ? .omitted : .shortened) } ?? "")
@@ -206,8 +207,8 @@ import UIKit
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { message = "Brak tekstu do analizy."; return }
         if voice {
             switch TaskParser.intent(text) {
-            case .tasks: todayOnly = false; tab = 2; readTasks(); return
-            case .today: todayOnly = true; tab = 2; readTasks(today: true); return
+            case .tasks: todayOnly = false; taskFilterReset += 1; tab = 2; readTasks(); return
+            case .today: todayOnly = true; taskFilterReset += 1; tab = 2; readTasks(today: true); return
             case .conversations: tab = 1; speak("Otwieram historię rozmów."); return
             case .add: break
             }
@@ -220,28 +221,87 @@ import UIKit
     func saveDrafts() async {
         let chosen = drafts.filter { $0.selected && !TaskParser.clean($0.title).isEmpty }
         review = false; drafts = []
-        for d in chosen { await addTask(TaskParser.clean(d.title), due: d.due, dateOnly: d.dateOnly) }
+        for d in chosen { await addTask(TaskParser.clean(d.title), due: d.due, dateOnly: d.dateOnly, priority: d.priority, source: .voice) }
         todayOnly = false; tab = 2; speak("Zakończono zapisywanie wybranych zadań.")
     }
-    func addTask(_ title: String, due: Date?, dateOnly: Bool = false) async {
-        guard !data.tasks.contains(where: { TaskParser.fold($0.title) == TaskParser.fold(title) && $0.due == due }) else { return }
-        let t = Todo(title: title, due: due, dateOnly: dateOnly); data.tasks.append(t); save()
-        guard !dateOnly, let due, due > Date() else { return }
+    @discardableResult func addTask(_ title: String, due: Date?, dateOnly: Bool = false, priority: TaskPriority = .normal, source: TaskSource = .manual) async -> UUID? {
+        if let existing = data.tasks.first(where: { TaskParser.fold($0.title) == TaskParser.fold(title) && $0.due == due }) { return existing.id }
+        let t = Todo(title: title, due: due, dateOnly: dateOnly, priority: priority, createdAt: Date(), source: source); data.tasks.append(t)
+        do { try persist() } catch { data.tasks.removeAll { $0.id == t.id }; message = "Nie zapisano zadania: \(error.localizedDescription)"; return nil }
+        await scheduleReminder(t)
+        return t.id
+    }
+    func scheduleReminder(_ t: Todo) async {
+        guard t.dateOnly != true, let due = t.due, due > Date(), !t.done else { return }
         do {
             let center = UNUserNotificationCenter.current()
             guard try await center.requestAuthorization(options: [.alert, .sound, .badge]) else { message = "Zadanie zapisane, ale powiadomienia są wyłączone."; return }
-            let content = UNMutableNotificationContent(); content.title = "JARA – przypomnienie"; content.body = title; content.sound = .default
+            let content = UNMutableNotificationContent(); content.title = "JARA – przypomnienie"; content.body = t.title; content.sound = .default
+            guard due > Date() else { return }
             let trigger = UNTimeIntervalNotificationTrigger(timeInterval: max(1, due.timeIntervalSinceNow), repeats: false)
             try await center.add(UNNotificationRequest(identifier: t.id.uuidString, content: content, trigger: trigger))
         } catch { message = "Zadanie zapisane. Błąd przypomnienia: \(error.localizedDescription)" }
     }
-    func toggle(_ t: Todo) { guard let i = data.tasks.firstIndex(where: {$0.id == t.id}) else { return }; data.tasks[i].done.toggle(); if data.tasks[i].done { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [t.id.uuidString]) }; save() }
-    func deleteTask(_ t: Todo) { UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [t.id.uuidString]); data.tasks.removeAll {$0.id == t.id}; save() }
+    func commitMeeting(result: MeetingResult, drafts: [MeetingDraft], conversation: Conversation) async throws {
+        guard !busy, !recording, result.meeting_id == conversation.id, data.conversations.contains(where: { $0.id == conversation.id }) else { throw MeetingAnalysis.error("Nie można teraz zapisać spotkania.") }
+        let before = data
+        let plan = MeetingAnalysis.commitPlan(result: result, drafts: drafts, conversation: conversation, stored: before)
+        data = plan.0
+        do { try persist() } catch { data = before; throw error }
+        for task in plan.1 { await scheduleReminder(task) }
+    }
+    func photoURL(_ file: String) -> URL? {
+        guard file == URL(fileURLWithPath: file).lastPathComponent, file.hasPrefix("photo-"), file.hasSuffix(".jpg") else { return nil }
+        return folder.appendingPathComponent(file)
+    }
+    func commitPhoto(drafts: [MeetingDraft], id: UUID, date: Date, images: [Data], text: String) async throws -> Int {
+        guard !recording, !busy else { throw MeetingAnalysis.error("Zakończ nagrywanie lub transkrypcję.") }
+        let files = images.map { _ in "photo-" + UUID().uuidString + ".jpg" }
+        let before = data
+        let plan = PhotoTaskLogic.plan(drafts: drafts, stored: before, id: id, date: date, files: files, text: text, source: images.isEmpty ? .text : .photo)
+        guard !plan.1.isEmpty else { return 0 }
+        var written: [URL] = []
+        do {
+            for (file, bytes) in zip(files, images) {
+                guard let url = photoURL(file) else { throw MeetingAnalysis.error("Błąd nazwy zdjęcia.") }
+                try bytes.write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]); written.append(url)
+            }
+            data = plan.0; try persist()
+        } catch { data = before; for url in written { try? FileManager.default.removeItem(at: url) }; throw error }
+        for task in plan.1 { await scheduleReminder(task) }
+        return plan.1.count
+    }
+    func updateTask(_ edited: Todo) async -> Bool {
+        guard let i = data.tasks.firstIndex(where: { $0.id == edited.id }) else { return false }
+        let before = data.tasks[i]
+        data.tasks[i] = edited
+        do { try persist() } catch { data.tasks[i] = before; message = "Nie zapisano zmian: \(error.localizedDescription)"; return false }
+        if before.title != edited.title || before.due != edited.due || before.dateOnly != edited.dateOnly || before.done != edited.done {
+            UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [edited.id.uuidString])
+            await scheduleReminder(edited)
+        }
+        return true
+    }
+    func toggle(_ t: Todo) {
+        guard var current = data.tasks.first(where: { $0.id == t.id }) else { return }
+        current.done.toggle()
+        Task { await updateTask(current) }
+    }
+    func deleteTask(_ t: Todo) {
+        let before = data.tasks
+        data.tasks.removeAll { $0.id == t.id }
+        do { try persist() } catch { data.tasks = before; message = "Nie usunięto zadania: \(error.localizedDescription)"; return }
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [t.id.uuidString])
+        for file in t.photoOrigin?.files ?? [] where !data.tasks.contains(where: { $0.photoOrigin?.files.contains(file) == true }) {
+            if let url = photoURL(file) { try? FileManager.default.removeItem(at: url) }
+        }
+    }
 }
 
 @main struct JaraApp: App {
     @StateObject private var store = JaraStore()
-    var body: some Scene { WindowGroup { RootView().environmentObject(store).preferredColorScheme(.dark) } }
+    @StateObject private var ai = ChatGPTConnection()
+    var body: some Scene { WindowGroup { RootView().environmentObject(store).environmentObject(ai).preferredColorScheme(.dark) } }
 }
 struct RootView: View {
     @EnvironmentObject var s: JaraStore
@@ -250,6 +310,7 @@ struct RootView: View {
             NavigationStack { RecordView() }.tabItem { Label("Słuchaj", systemImage: "mic.fill") }.tag(0)
             NavigationStack { LibraryView() }.tabItem { Label("Rozmowy", systemImage: "waveform") }.tag(1)
             NavigationStack { TasksView() }.tabItem { Label("Zadania", systemImage: "checklist") }.tag(2)
+            NavigationStack { MeetingsView() }.tabItem { Label("Spotkania", systemImage: "person.2") }.tag(4)
             NavigationStack { SettingsView() }.tabItem { Label("Więcej", systemImage: "gearshape") }.tag(3)
         }.tint(.mint).sheet(isPresented: $s.review) { DraftReviewView() }.alert("JARA", isPresented: Binding(get: { !s.message.isEmpty }, set: { if !$0 { s.message = "" } })) { Button("OK") { s.message = "" } } message: { Text(s.message) }
     }
@@ -264,7 +325,7 @@ struct RecordView: View {
                     Image(systemName: s.recording ? "waveform" : "mic.circle").font(.system(size: 66)).foregroundStyle(s.recording ? .red : .mint)
                     Text(s.recording ? (s.voiceMode ? "Słucham polecenia" : "Nagrywanie trwa") : "Gotowa do słuchania").font(.title2.bold())
                     if let started = s.started { Text(started, style: .timer).font(.system(size: 42, weight: .semibold, design: .monospaced)) }
-                    Button { if s.recording { Task { await s.stopAndAnalyze() } } else { Task { await s.start() } } } label: { Label(s.recording ? "Zakończ i analizuj" : "Rozpocznij nagrywanie", systemImage: s.recording ? "stop.fill" : "mic.fill").frame(maxWidth: .infinity).padding(10) }.buttonStyle(.borderedProminent).tint(s.recording ? .red : .mint).disabled(s.busy)
+                    Button { if s.recording { Task { await s.stopAndAnalyze() } } else { Task { await s.start() } } } label: { Label(s.recording ? (s.voiceMode ? "Zakończ i analizuj" : "Zakończ i transkrybuj") : "Rozpocznij nagrywanie", systemImage: s.recording ? "stop.fill" : "mic.fill").frame(maxWidth: .infinity).padding(10) }.buttonStyle(.borderedProminent).tint(s.recording ? .red : .mint).disabled(s.busy)
                     if s.recording && !s.voiceMode { Button("Zakończ tylko z zapisem") { s.stop() }.disabled(s.busy) }
                     if !s.recording { Button { Task { await s.start(voice: true) } } label: { Label("Polecenie głosowe", systemImage: "mic.badge.plus").frame(maxWidth: .infinity).padding(8) }.buttonStyle(.bordered).disabled(s.busy) }
                     if s.busy { AnalysisProgressView() }
@@ -294,9 +355,9 @@ struct ConversationView: View {
                 Section("Dźwięk") {
                     Button(s.playing == id ? "Zatrzymaj odsłuch" : "Odsłuchaj") { s.play(c) }.disabled(s.recording || s.busy)
                     ShareLink(item: s.url(c)) { Label("Eksportuj nagranie", systemImage: "square.and.arrow.up") }
-                    Button(c.transcriptProgress?.finished == true ? "Wykryj zadania z transkrypcji" : c.transcriptProgress == nil ? "Transkrybuj (\(s.engine.label))" : "Wznów transkrypcję") {
+                    Button(c.transcriptProgress?.finished == true ? "Transkrypcja gotowa" : c.transcriptProgress == nil ? "Transkrybuj (\(s.engine.label))" : "Wznów transkrypcję") {
                         if c.transcriptProgress == nil && !c.text.isEmpty { resetConfirm = true } else { Task { await s.transcribe(c) } }
-                    }.disabled(s.busy || s.recording)
+                    }.disabled(s.busy || s.recording || c.transcriptProgress?.finished == true)
                     if s.processingID == id { AnalysisProgressView() }
                 }
                 if let p = c.transcriptProgress {
@@ -307,8 +368,13 @@ struct ConversationView: View {
                         Button("Rozpocznij transkrypcję od nowa", role: .destructive) { resetConfirm = true }.disabled(s.busy || s.recording)
                     }
                 }
-                Section("Zadania z rozmowy") {
-                    Button("Wykryj zadania") { s.analyze(c.text, base: c.date) }.disabled(c.text.isEmpty || s.busy || s.recording)
+                if c.isCommand == true {
+                    Section("Polecenie głosowe") { Button("Rozpoznaj polecenie") { s.analyze(c.text, voice: true, base: c.date) }.disabled(c.text.isEmpty || s.busy || s.recording) }
+                } else {
+                    Section("Analiza spotkania w ChatGPT") {
+                        NavigationLink { MeetingImportView(id: id) } label: { Label("Przekaż tekst do analizy do ChatGPT", systemImage: "square.and.arrow.up") }.disabled(c.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || s.busy || s.recording || c.transcriptProgress?.finished == false)
+                        if let m = s.data.meetings?.first(where: { $0.id == id }) { NavigationLink { MeetingDetailView(id: m.id) } label: { Label("Zapisane spotkanie", systemImage: "doc.text") } }
+                    }
                 }
                 Section("Notatka / transkrypcja") {
                     TextEditor(text: Binding(get: { s.data.conversations.first(where: {$0.id == id})?.text ?? "" }, set: { s.updateText(id, $0) }))
@@ -322,17 +388,6 @@ struct ConversationView: View {
         } else { Text("Brak rozmowy") }
     }
 }
-struct TasksView: View {
-    @EnvironmentObject var s: JaraStore
-    @State private var adding = false
-    @State private var title = ""
-    @State private var timed = false
-    @State private var due = Date().addingTimeInterval(3600)
-    var body: some View {
-        List { if s.data.tasks.isEmpty { Text("Brak zadań. Dodaj pierwsze przyciskiem +.") }; if s.todayOnly { Text("Tylko otwarte zadania na dziś").font(.caption).foregroundStyle(.secondary) }; ForEach(s.data.tasks.filter { t in !s.todayOnly || (!t.done && (t.due.map { Calendar.current.isDateInToday($0) } ?? false)) }) { t in HStack { Button { s.toggle(t) } label: { Image(systemName: t.done ? "checkmark.circle.fill" : "circle").font(.title2) }.buttonStyle(.borderless); VStack(alignment: .leading) { Text(t.title).strikethrough(t.done); if let due = t.due { Text(due.formatted(date: .abbreviated, time: t.dateOnly == true ? .omitted : .shortened)).font(.caption).foregroundStyle(.secondary) } } }.swipeActions { Button(role: .destructive) { s.deleteTask(t) } label: { Label("Usuń", systemImage: "trash") } } } }.navigationTitle("Zadania").toolbar { Button { s.readTasks(today: s.todayOnly) } label: { Image(systemName: "speaker.wave.2") }.disabled(s.recording || s.busy); Button { s.todayOnly.toggle() } label: { Image(systemName: s.todayOnly ? "calendar.circle.fill" : "calendar.circle") }.accessibilityLabel(s.todayOnly ? "Pokaż wszystkie" : "Pokaż dzisiejsze"); Button { s.tab = 0; Task { await s.start(voice: true) } } label: { Image(systemName: "mic.fill") }.disabled(s.busy || s.recording); Button { title = ""; timed = false; due = Date().addingTimeInterval(3600); adding = true } label: { Image(systemName: "plus") } }.sheet(isPresented: $adding) { NavigationStack { Form { TextField("Co masz zrobić?", text: $title); Toggle("Przypomnienie", isOn: $timed); if timed { DatePicker("Termin", selection: $due, in: Date()...) } }.navigationTitle("Nowe zadanie").toolbar { ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { adding = false } }; ToolbarItem(placement: .confirmationAction) { Button("Zapisz") { let name = title.trimmingCharacters(in: .whitespacesAndNewlines); let date = timed ? due : nil; adding = false; Task { await s.addTask(name, due: date) } }.disabled(title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) } } } }
-    }
-}
-
 struct DraftReviewView: View {
     @EnvironmentObject var s: JaraStore
     var body: some View {
@@ -343,6 +398,7 @@ struct DraftReviewView: View {
                     Section {
                         Toggle("Dodaj zadanie", isOn: $d.selected)
                         TextField("Tytuł", text: $d.title, axis: .vertical)
+                        Picker("Priorytet", selection: $d.priority) { ForEach(TaskPriority.allCases) { p in Text(p.label).tag(p) } }
                         Toggle("Termin", isOn: Binding(get: { d.due != nil }, set: { v in d.due = v ? Date().addingTimeInterval(3600) : nil; d.dateOnly = false }))
                         if d.due != nil {
                             Toggle("Tylko dzień (bez przypomnienia)", isOn: $d.dateOnly)
@@ -386,7 +442,8 @@ struct SettingsView: View {
                 Text("Analizuj na odblokowanym ekranie. Po przerwaniu można wznowić od ostatniego zapisanego fragmentu.").font(.caption)
             }
             Section("Głos JARY") { Toggle("Odpowiedzi głosowe", isOn: $s.spokenReplies); Button("Posłuchaj głosu") { s.speak("Cześć, jestem Jara. Mogę odczytać Twoje zadania.") }.disabled(s.recording || s.busy) }
-            Section("JARA Native 0.3") { Text("Nagrania i dane lokalne. Bez płatnego API. Zadania są rozpoznawane przez reguły językowe i wymagają zatwierdzenia. Nagrywaj za wiedzą rozmówców.") }
+            Section("Inteligencja JARY") { NavigationLink { ChatGPTSettingsView() } label: { Label("Połącz ChatGPT (eksperyment)", systemImage: "link") }; NavigationLink { JaraChatView() } label: { Label("Porozmawiaj z Jarą", systemImage: "bubble.left.and.bubble.right") } }
+            Section("JARA Native 0.6") { Text("Nagrania i dane lokalne. Analiza ChatGPT jest opcjonalna. Polecenia głosowe nadal korzystają z lokalnych reguł. Nagrywaj za wiedzą rozmówców i przesyłaj tylko dane, do których masz uprawnienia.") }
         }.navigationTitle("Więcej")
     }
 }

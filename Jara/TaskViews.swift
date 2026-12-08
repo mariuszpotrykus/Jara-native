@@ -1,0 +1,175 @@
+import SwiftUI
+
+extension TaskPriority {
+    var color: Color { switch self { case .low: return .secondary; case .normal: return .mint; case .high: return .orange; case .urgent: return .red } }
+}
+struct TasksView: View {
+    @EnvironmentObject var s: JaraStore
+    @State private var query = ""
+    @State private var filters = TaskFilters()
+    @AppStorage("JaraTaskSort") private var sortRaw = TaskSort.priority.rawValue
+    @State private var showFilters = false
+    @State private var editor: TaskEditorItem?
+    @State private var photoImport = false
+    private var sort: TaskSort { TaskSort(rawValue: sortRaw) ?? .priority }
+    private var activeFilters: TaskFilters {
+        if s.todayOnly { return TaskFilters(status: .open, due: .today) }
+        return filters
+    }
+    private var meetings: [Meeting] { s.data.meetings ?? [] }
+    private var items: [Todo] { TaskListLogic.visible(s.data.tasks, meetings: meetings, query: query, filters: activeFilters, sort: sort) }
+    private func reset() { filters = TaskFilters(); s.todayOnly = false; query = "" }
+    var body: some View {
+        List {
+            Section {
+                HStack {
+                    summary("Otwarte", s.data.tasks.filter { !$0.done }.count, .mint)
+                    Spacer()
+                    summary("Pilne", s.data.tasks.filter { !$0.done && $0.effectivePriority == .urgent }.count, .red)
+                    Spacer()
+                    summary("Zaległe", s.data.tasks.filter { TaskListLogic.overdue($0, now: Date(), calendar: .current) }.count, .orange)
+                }.padding(.vertical, 4)
+                HStack {
+                    Button { if s.todayOnly { filters = activeFilters; s.todayOnly = false }; showFilters = true } label: { Label("Filtry (\(activeFilters.count))", systemImage: "line.3.horizontal.decrease.circle") }.buttonStyle(.borderless)
+                    Spacer()
+                    Menu { ForEach(TaskSort.allCases) { option in Button { sortRaw = option.rawValue } label: { if sort == option { Label(option.rawValue, systemImage: "checkmark") } else { Text(option.rawValue) } } } } label: { Label("Sortuj", systemImage: "arrow.up.arrow.down") }
+                }
+                if activeFilters.count > 0 || !query.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(filterDescription).font(.caption).foregroundStyle(.secondary)
+                        Button("Wyczyść filtry i wyszukiwanie", action: reset).font(.caption).buttonStyle(.borderless)
+                    }
+                }
+                Text("\(items.count) z \(s.data.tasks.count) zadań · \(sort.rawValue)").font(.caption).foregroundStyle(.secondary)
+            }
+            Section("Lista zadań") {
+                if items.isEmpty { Text(s.data.tasks.isEmpty ? "Brak zadań. Dodaj pierwsze przyciskiem +." : "Brak zadań spełniających filtry.").foregroundStyle(.secondary) }
+                ForEach(items) { t in
+                    HStack(alignment: .top, spacing: 12) {
+                        Button { s.toggle(t) } label: { Image(systemName: t.done ? "checkmark.circle.fill" : "circle").font(.title2).foregroundStyle(t.done ? Color.mint : Color.secondary) }.buttonStyle(.borderless).accessibilityLabel(t.done ? "Oznacz jako otwarte" : "Oznacz jako wykonane")
+                        Button { editor = TaskEditorItem(task: t) } label: {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(t.title).font(.body).strikethrough(t.done).foregroundStyle(t.done ? Color.secondary : Color.primary)
+                                HStack(spacing: 8) {
+                                    Label(t.effectivePriority.label, systemImage: "flag.fill").foregroundStyle(t.effectivePriority.color)
+                                    Text(TaskListLogic.source(t, meetings: meetings).label).foregroundStyle(.secondary)
+                                }.font(.caption)
+                                if let due = t.due {
+                                    let late = TaskListLogic.overdue(t, now: Date(), calendar: .current)
+                                    Label((late ? "Zaległe · " : "") + due.formatted(date: .abbreviated, time: t.dateOnly == true ? .omitted : .shortened), systemImage: "calendar").font(.caption).foregroundStyle(late ? Color.orange : Color.secondary)
+                                } else { Text("Bez terminu").font(.caption).foregroundStyle(.secondary) }
+                            }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+                        }.buttonStyle(.borderless)
+                        Menu {
+                            ForEach(TaskPriority.allCases) { p in
+                                Button { if var current = s.data.tasks.first(where: { $0.id == t.id }) { current.priority = p; Task { await s.updateTask(current) } } } label: { if t.effectivePriority == p { Label(p.label, systemImage: "checkmark") } else { Text(p.label) } }
+                            }
+                            Button("Edytuj zadanie") { editor = TaskEditorItem(task: t) }
+                        } label: { Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary) }.accessibilityLabel("Priorytet i edycja")
+                    }.padding(.vertical, 4)
+                    .swipeActions { Button(role: .destructive) { s.deleteTask(t) } label: { Label("Usuń", systemImage: "trash") }; Button { editor = TaskEditorItem(task: t) } label: { Label("Edytuj", systemImage: "pencil") }.tint(.blue) }
+                }
+            }
+        }.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Szukaj zadań")
+        .navigationTitle("Zadania")
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) { Button { s.readTasks(today: s.todayOnly, selection: items) } label: { Image(systemName: "speaker.wave.2") }.disabled(s.recording || s.busy).accessibilityLabel("Odczytaj zadania") }
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                Button { query = ""; filters = TaskFilters(); s.todayOnly.toggle() } label: { Image(systemName: s.todayOnly ? "calendar.circle.fill" : "calendar.circle") }.accessibilityLabel(s.todayOnly ? "Pokaż wszystkie" : "Pokaż dzisiejsze")
+                Button { s.tab = 0; Task { await s.start(voice: true) } } label: { Image(systemName: "mic.fill") }.disabled(s.busy || s.recording).accessibilityLabel("Polecenie głosowe")
+                Menu {
+                    Button { editor = TaskEditorItem(task: nil) } label: { Label("Wpisz ręcznie", systemImage: "pencil") }
+                    Button { s.tab = 0; Task { await s.start(voice: true) } } label: { Label("Polecenie głosowe", systemImage: "mic") }.disabled(s.busy || s.recording)
+                    Button { photoImport = true } label: { Label("Zdjęcia, zrzuty lub tekst", systemImage: "camera") }.disabled(s.busy || s.recording)
+                } label: { Image(systemName: "plus") }.accessibilityLabel("Nowe zadanie")
+            }
+        }
+        .sheet(isPresented: $photoImport) { PhotoTaskView().environmentObject(s) }
+        .sheet(isPresented: $showFilters) { TaskFilterView(filters: $filters) }
+        .sheet(item: $editor) { item in TaskEditorView(task: item.task).environmentObject(s) }
+        .onChange(of: s.todayOnly) { _, value in if value { query = ""; filters = TaskFilters() } }
+        .onChange(of: s.taskFilterReset) { _, _ in query = ""; filters = TaskFilters() }
+    }
+    private var filterDescription: String {
+        var names: [String] = []
+        if activeFilters.status != .all { names.append(activeFilters.status.rawValue) }
+        if activeFilters.due != .all { names.append(activeFilters.due.rawValue) }
+        if let p = activeFilters.priority { names.append(p.label) }
+        if let source = activeFilters.source { names.append(source.label) }
+        return names.isEmpty ? "Wyszukiwanie tekstowe" : names.joined(separator: " · ")
+    }
+    private func summary(_ name: String, _ count: Int, _ color: Color) -> some View {
+        VStack(alignment: .leading) { Text("\(count)").font(.title2.bold()).foregroundStyle(color); Text(name).font(.caption).foregroundStyle(.secondary) }
+    }
+}
+private struct TaskFilterView: View {
+    @Binding var filters: TaskFilters
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Filtruj zadania") {
+                    Picker("Status", selection: $filters.status) { ForEach(TaskStatusFilter.allCases) { Text($0.rawValue).tag($0) } }
+                    Picker("Termin", selection: $filters.due) { ForEach(TaskDueFilter.allCases) { Text($0.rawValue).tag($0) } }
+                    Picker("Priorytet", selection: $filters.priority) { Text("Wszystkie").tag(nil as TaskPriority?); ForEach(TaskPriority.allCases) { Text($0.label).tag(Optional($0)) } }
+                    Picker("Źródło", selection: $filters.source) { Text("Wszystkie").tag(nil as TaskSource?); ForEach(TaskSource.allCases) { Text($0.label).tag(Optional($0)) } }
+                }
+                Section { Text("Filtry działają łącznie. Zaległe obejmują tylko niewykonane zadania po terminie; dzień bez godziny staje się zaległy następnego dnia.").font(.caption).foregroundStyle(.secondary); Button("Wyczyść wszystkie filtry") { filters = TaskFilters() } }
+            }.navigationTitle("Filtry").toolbar { ToolbarItem(placement: .confirmationAction) { Button("Gotowe") { dismiss() } } }
+        }
+    }
+}
+private struct TaskEditorItem: Identifiable { let id = UUID(); let task: Todo? }
+private struct TaskEditorView: View {
+    @EnvironmentObject var s: JaraStore
+    @Environment(\.dismiss) private var dismiss
+    let task: Todo?
+    @State private var title: String
+    @State private var priority: TaskPriority
+    @State private var mode: DueMode
+    @State private var due: Date
+    @State private var done: Bool
+    @State private var saving = false
+    private enum DueMode: String, CaseIterable, Identifiable { case none = "Bez terminu", day = "Tylko dzień", timed = "Dzień i godzina"; var id: String { rawValue } }
+    init(task: Todo?) {
+        self.task = task
+        _title = State(initialValue: task?.title ?? "")
+        _priority = State(initialValue: task?.effectivePriority ?? .normal)
+        _mode = State(initialValue: task?.due == nil ? .none : (task?.dateOnly == true ? .day : .timed))
+        _due = State(initialValue: task?.due ?? Date().addingTimeInterval(3600))
+        _done = State(initialValue: task?.done ?? false)
+    }
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Zadanie") {
+                    TextField("Co masz zrobić?", text: $title, axis: .vertical)
+                    Picker("Priorytet", selection: $priority) { ForEach(TaskPriority.allCases) { Text($0.label).tag($0) } }
+                    if task != nil { Toggle("Wykonane", isOn: $done) }
+                }
+                if let origin = task?.photoOrigin { Section("Źródło zadania") { NavigationLink { PhotoOriginView(origin: origin).environmentObject(s) } label: { Label(origin.files.isEmpty ? "Otwórz tekst" : "Otwórz zdjęcia i tekst", systemImage: "photo.on.rectangle") } } }
+                Section("Termin") {
+                    Picker("Rodzaj terminu", selection: $mode) { ForEach(DueMode.allCases) { Text($0.rawValue).tag($0) } }
+                    if mode != .none { DatePicker("Termin", selection: $due, displayedComponents: mode == .day ? [.date] : [.date, .hourAndMinute]) }
+                    if mode == .day { Text("Dzień bez godziny nie ustawia powiadomienia.").font(.caption).foregroundStyle(.secondary) }
+                    if mode == .timed && due <= Date() { Text("Termin minął — przypomnienie nie zostanie ustawione.").font(.caption).foregroundStyle(.orange) }
+                }
+            }.disabled(saving).navigationTitle(task == nil ? "Nowe zadanie" : "Edytuj zadanie")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .confirmationAction) { Button("Zapisz") {
+                    saving = true
+                    Task { @MainActor in
+                        defer { saving = false }
+                        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let date: Date? = mode == .none ? nil : (mode == .day ? Calendar.current.startOfDay(for: due) : due)
+                        if var edited = task {
+                            edited.title = name; edited.priority = priority; edited.due = date; edited.dateOnly = mode == .day; edited.done = done
+                            if await s.updateTask(edited) { dismiss() }
+                        } else if await s.addTask(name, due: date, dateOnly: mode == .day, priority: priority) != nil { dismiss() }
+                    }
+                }.disabled(saving || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+            }
+        }.interactiveDismissDisabled(saving)
+    }
+}
