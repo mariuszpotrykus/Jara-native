@@ -172,8 +172,7 @@ struct JaraAIModel: Codable, Identifiable { let slug: String; let display_name: 
         guard let http=response as? HTTPURLResponse else { throw ChatGPTWire.error("Brak odpowiedzi HTTP ChatGPT.") }
         let contentType=http.value(forHTTPHeaderField:"Content-Type")
         let requestID=http.value(forHTTPHeaderField:"x-request-id")
-        let isSSE=contentType?.split(separator:";").first?.trimmingCharacters(in:.whitespacesAndNewlines).lowercased() == "text/event-stream"
-        guard (200..<300).contains(http.statusCode), isSSE else {
+        guard ChatGPTWire.canReadSSE(status:http.statusCode, contentType:contentType) else {
             var body=Data()
             for try await byte in bytes { body.append(byte); if body.count >= 32768 { break } }
             throw ChatGPTWire.error(ChatGPTWire.responseDiagnostic(status:http.statusCode,contentType:contentType,requestID:requestID,body:body))
@@ -184,7 +183,7 @@ struct JaraAIModel: Codable, Identifiable { let slug: String; let display_name: 
             return try parser.finish()
         } catch {
             let id=requestID.map { ", ID: \(ChatGPTWire.safeCode($0))" } ?? ""
-            throw ChatGPTWire.error("HTTP \(http.statusCode), SSE\(id): \(error.localizedDescription)")
+            throw ChatGPTWire.error("HTTP \(http.statusCode), SSE (\(ChatGPTWire.mediaType(contentType).isEmpty ? "bez Content-Type" : "z Content-Type"))\(id): \(error.localizedDescription)")
         }
     }
     func signOut() async {

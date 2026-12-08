@@ -225,3 +225,15 @@ let diag = ChatGPTWire.responseDiagnostic(status:403,contentType:"application/js
 test("HTTP: diagnostyka statusu i ID bez treści", diag.contains("403") && diag.contains("req_test") && diag.contains("detail") && !diag.contains("private contents"))
 test("HTTP: bezpieczne kody", ChatGPTWire.safeCode("private token value") == "nieznany")
 test("HTTP: HTML zamiast SSE", ChatGPTWire.responseDiagnostic(status:200,contentType:"text/html",requestID:nil,body:Data()).contains("HTML"))
+
+// 0.6.2: direct route can omit Content-Type; terminal SSE event remains mandatory.
+test("HTTP: missing Content-Type accepted for SSE validation", ChatGPTWire.canReadSSE(status:200,contentType:nil))
+test("HTTP: empty Content-Type accepted", ChatGPTWire.canReadSSE(status:200,contentType:"  "))
+test("HTTP: SSE content type normalized", ChatGPTWire.canReadSSE(status:200,contentType:" Text/Event-Stream ; charset=utf-8"))
+test("HTTP: explicit HTML rejected", !ChatGPTWire.canReadSSE(status:200,contentType:"text/html"))
+test("HTTP: explicit JSON rejected", !ChatGPTWire.canReadSSE(status:200,contentType:"application/json"))
+test("HTTP: non-success with missing type rejected", !ChatGPTWire.canReadSSE(status:429,contentType:nil))
+test("HTTP: valid headerless SSE completes", ChatGPTWire.canReadSSE(status:200,contentType:nil) && (try? parseSSE(sseA + "\n\n" + sseC + "\n\n")) == "Zażółć ")
+test("HTTP: headerless HTML never completes", ChatGPTWire.canReadSSE(status:200,contentType:nil) && (try? parseSSE("<html>error</html>")) == nil)
+test("HTTP: diagnostic distinguishes missing type", ChatGPTWire.responseDiagnostic(status:200,contentType:nil,requestID:nil,body:Data()).contains("brak Content-Type"))
+test("HTTP: diagnostic distinguishes generic type", ChatGPTWire.responseDiagnostic(status:200,contentType:"application/octet-stream",requestID:nil,body:Data()).contains("application/octet-stream"))

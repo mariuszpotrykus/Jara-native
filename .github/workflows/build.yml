@@ -35,10 +35,10 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Jara.app Payload/
-          /usr/bin/ditto -c -k --keepParent Payload JARA-Native-0.6.1.ipa
-          unzip -l JARA-Native-0.6.1.ipa
+          /usr/bin/ditto -c -k --keepParent Payload JARA-Native-0.6.2.ipa
+          unzip -l JARA-Native-0.6.2.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: JARA-Native-0.6.1${{ inputs.apple_only && '-Apple-only' || '' }}
-          path: JARA-Native-0.6.1.ipa
+          name: JARA-Native-0.6.2${{ inputs.apple_only && '-Apple-only' || '' }}
+          path: JARA-Native-0.6.2.ipa
           if-no-files-found: error

@@ -81,9 +81,26 @@ enum ChatGPTWire {
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.:")
         return !value.isEmpty && value.utf8.count <= 160 && value.unicodeScalars.allSatisfy { allowed.contains($0) } ? value : "nieznany"
     }
+    static func mediaType(_ contentType: String?) -> String {
+        (contentType?.components(separatedBy: ";").first ?? "").trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+    // The official direct plan-usage route may omit Content-Type on valid SSE.
+    // A missing header alone is not success: the parser still requires response.completed.
+    static func canReadSSE(status: Int, contentType: String?) -> Bool {
+        let media = mediaType(contentType)
+        return (200..<300).contains(status) && (media.isEmpty || media == "text/event-stream")
+    }
     static func responseDiagnostic(status: Int, contentType: String?, requestID: String?, body: Data) -> String {
-        let media = contentType?.split(separator: ";").first.map(String.init)?.lowercased() ?? ""
-        let format = media == "text/event-stream" ? "SSE" : media == "application/json" ? "JSON" : media == "text/html" ? "HTML" : "inny"
+        let media = mediaType(contentType)
+        let format: String
+        switch media {
+        case "": format = "brak Content-Type"
+        case "text/event-stream": format = "SSE"
+        case "application/json": format = "JSON"
+        case "text/html": format = "HTML"
+        case "application/octet-stream", "text/plain": format = media
+        default: format = "inny Content-Type"
+        }
         var detail = "ChatGPT HTTP \(status), format: \(format)"
         if let obj = (try? JSONSerialization.jsonObject(with: body)) as? [String:Any] {
             if let error = obj["error"] as? [String:Any], let code = error["code"] as? String { detail += ", kod: \(safeCode(code))" }

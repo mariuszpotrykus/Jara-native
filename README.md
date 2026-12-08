@@ -1,3 +1,9 @@
+# JARA AI Native 0.6.2 — obsługa SSE bez Content-Type
+
+Poprawka na bazie kompletnej 0.6.1. Oficjalny DevKit Sign in with ChatGPT dopuszcza prawidłowy strumień SSE bez nagłówka Content-Type: https://github.com/openai/sign-in-with-chatgpt-devkit/blob/main/packages/local/src/responses.ts . Wersja 0.6.1 odrzucała takie odpowiedzi HTTP 200. Teraz brak nagłówka dopuszcza odczyt, ale nadal wymagane są poprawne zdarzenia i response.completed. Jawnie niezgodny typ pozostaje odrzucany. Rozszerzono bezpieczną diagnostykę. Bez zmiany logowania, modelu, identyfikatora aplikacji, danych ani rozliczeń. Brak automatycznej ponownej próby i płatnego fallbacku.
+
+Test na iPhonie: po aktualizacji wyłącz dołączanie zadań i spotkań, wyślij krótkie niepoufne pytanie. Jeśli błąd pozostaje, przekaż wyświetlony komunikat, bez tokenów lub danych spotkań. Nie potwierdzono, że brak nagłówka był jedyną przyczyną. Nie przeprowadzono kompilacji Xcode ani testu rzeczywistego konta.
+
 # JARA AI Native 0.6.1 — poprawka odbioru ChatGPT
 
 Aktualizacja pełna na bazie 0.6. Zachowuje identyfikator aplikacji, format danych i pęk kluczy. Nie odinstalowuj starej wersji; wykonaj kopię ważnych nagrań. Zmiana dotyczy odbioru SSE oraz diagnostyki HTTP, nie logowania. Nie wymaga nowego klucza API i nie wprowadza płatnej ścieżki awaryjnej.
