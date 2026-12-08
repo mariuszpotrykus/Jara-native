@@ -1,3 +1,18 @@
+# JARA AI Native 0.6.1 — poprawka odbioru ChatGPT
+
+Aktualizacja pełna na bazie 0.6. Zachowuje identyfikator aplikacji, format danych i pęk kluczy. Nie odinstalowuj starej wersji; wykonaj kopię ważnych nagrań. Zmiana dotyczy odbioru SSE oraz diagnostyki HTTP, nie logowania. Nie wymaga nowego klucza API i nie wprowadza płatnej ścieżki awaryjnej.
+
+## Test na iPhonie
+1. Zainstaluj przez Sideloadly z tym samym kontem i identyfikatorem. W razie potrzeby pobierz modele z konta ponownie.
+2. Więcej → Połącz ChatGPT → Wyślij próbne zapytanie. Oczekiwany tekst: JARA połączona.
+3. W panelu Jara wyłącz dołączanie zadań i spotkań i zapytaj o prostą rzecz.
+4. Gdy pojawi się błąd, zanotuj HTTP, format, kod i ID zapytania. Nie udostępniaj tokenów ani haseł.
+
+## Weryfikacja
+121 testów logiki na Swift/Linux (108 dotychczasowych + 13 nowych), kontrola składni Swift. Nie wykonano kompilacji Xcode ani testu na rzeczywistym koncie. Przyczyna błędu użytkownika nie jest jeszcze potwierdzona. Poprawka eliminuje potencjalne łączenie zdarzeń SSE przy odczycie linii, zachowuje puste separatory i rozróżnia błędy HTTP od błędów strumienia. Diagnostyka nie zapisuje treści odpowiedzi ani danych uwierzytelniających. Odpowiedź jest akceptowana tylko po response.completed.
+
+---
+
 # JARA AI Native 0.6 — eksperymentalne Sign in with ChatGPT
 
 Kompletna aktualizacja na bazie 0.5. Identyfikator aplikacji i format bazy danych bez zmian. Nie odinstalowuj starej wersji; zachowaj kopię ważnych danych. Kompilacja przez GitHub Actions (macos-15-intel); IPA instaluj tym samym kontem i ustawieniami w Sideloadly.

@@ -29,16 +29,69 @@ enum ChatGPTWire {
         var text = ""; var completed = false
         mutating func receive(_ data: String) throws {
             guard !data.isEmpty, data != "[DONE]" else { return }
-            guard let obj = try JSONSerialization.jsonObject(with: Data(data.utf8)) as? [String:Any], let type = obj["type"] as? String else { throw ChatGPTWire.error("Nieprawidłowe zdarzenie odpowiedzi.") }
+            guard let obj = (try? JSONSerialization.jsonObject(with: Data(data.utf8))) as? [String:Any], let type = obj["type"] as? String else { throw ChatGPTWire.error("Nieprawidłowe zdarzenie JSON w strumieniu ChatGPT.") }
             if ["response.failed", "response.incomplete", "error"].contains(type) {
                 let response = obj["response"] as? [String:Any]; let err = response?["error"] as? [String:Any] ?? obj["error"] as? [String:Any]
                 let code = err?["code"] as? String ?? obj["code"] as? String ?? type
-                throw ChatGPTWire.error("ChatGPT: \(code). Sprawdź limity lub ponów ręcznie.")
+                throw ChatGPTWire.error("ChatGPT: \(ChatGPTWire.safeCode(code)). Sprawdź limity lub ponów ręcznie.")
             }
             if type == "response.output_text.delta", let delta = obj["delta"] as? String { text += delta; guard text.utf8.count <= 2_000_000 else { throw ChatGPTWire.error("Wynik zbyt duży.") } }
             if type == "response.completed" { completed = true }
         }
         func finish() throws -> String { guard completed, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw ChatGPTWire.error("Brak kompletnej odpowiedzi ChatGPT.") }; return text }
+    }
+    // SSE must preserve blank lines. AsyncLineSequence is not a reliable SSE framer.
+    struct SSE {
+        private var line = Data()
+        private var fields: [String] = []
+        private var eventBytes = 0
+        private var skipLF = false
+        private var firstLine = true
+        private(set) var stream = Stream()
+        var completed: Bool { stream.completed }
+        mutating func push(_ byte: UInt8) throws {
+            if skipLF { skipLF = false; if byte == 10 { return } }
+            if byte == 13 || byte == 10 {
+                try endLine()
+                if byte == 13 { skipLF = true }
+            } else {
+                line.append(byte)
+                guard line.count <= 4_000_000 else { throw ChatGPTWire.error("Za długa linia odpowiedzi SSE.") }
+            }
+        }
+        private mutating func endLine() throws {
+            guard var value = String(data: line, encoding: .utf8) else { throw ChatGPTWire.error("Nieprawidłowe kodowanie UTF-8 odpowiedzi.") }
+            line.removeAll(keepingCapacity: true)
+            if firstLine { firstLine = false; if value.hasPrefix("\u{FEFF}") { value.removeFirst() } }
+            if value.isEmpty {
+                if !fields.isEmpty { try stream.receive(fields.joined(separator: "\n")) }
+                fields.removeAll(keepingCapacity: true); eventBytes = 0; return
+            }
+            if value == "data" || value.hasPrefix("data:") {
+                var field = value == "data" ? "" : String(value.dropFirst(5))
+                if field.hasPrefix(" ") { field.removeFirst() }
+                eventBytes += field.utf8.count + 1
+                guard eventBytes <= 4_000_000 else { throw ChatGPTWire.error("Zdarzenie SSE jest zbyt duże.") }
+                fields.append(field)
+            }
+        }
+        func finish() throws -> String { try stream.finish() }
+    }
+    static func safeCode(_ value: String) -> String {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.:")
+        return !value.isEmpty && value.utf8.count <= 160 && value.unicodeScalars.allSatisfy { allowed.contains($0) } ? value : "nieznany"
+    }
+    static func responseDiagnostic(status: Int, contentType: String?, requestID: String?, body: Data) -> String {
+        let media = contentType?.split(separator: ";").first.map(String.init)?.lowercased() ?? ""
+        let format = media == "text/event-stream" ? "SSE" : media == "application/json" ? "JSON" : media == "text/html" ? "HTML" : "inny"
+        var detail = "ChatGPT HTTP \(status), format: \(format)"
+        if let obj = (try? JSONSerialization.jsonObject(with: body)) as? [String:Any] {
+            if let error = obj["error"] as? [String:Any], let code = error["code"] as? String { detail += ", kod: \(safeCode(code))" }
+            else if obj["detail"] != nil { detail += ", odpowiedź typu detail" }
+            else if obj["error"] != nil { detail += ", odpowiedź typu error" }
+        }
+        if let requestID { detail += ", ID: \(safeCode(requestID))" }
+        return detail + ". Sprawdź uprawnienia, model lub limity."
     }
     // PKCS#1 RSA public key encoding from JWK modulus and exponent.
     static func rsaDER(n: Data, e: Data) -> Data {

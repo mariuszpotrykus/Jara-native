@@ -443,7 +443,7 @@ struct SettingsView: View {
             }
             Section("Głos JARY") { Toggle("Odpowiedzi głosowe", isOn: $s.spokenReplies); Button("Posłuchaj głosu") { s.speak("Cześć, jestem Jara. Mogę odczytać Twoje zadania.") }.disabled(s.recording || s.busy) }
             Section("Inteligencja JARY") { NavigationLink { ChatGPTSettingsView() } label: { Label("Połącz ChatGPT (eksperyment)", systemImage: "link") }; NavigationLink { JaraChatView() } label: { Label("Porozmawiaj z Jarą", systemImage: "bubble.left.and.bubble.right") } }
-            Section("JARA Native 0.6") { Text("Nagrania i dane lokalne. Analiza ChatGPT jest opcjonalna. Polecenia głosowe nadal korzystają z lokalnych reguł. Nagrywaj za wiedzą rozmówców i przesyłaj tylko dane, do których masz uprawnienia.") }
+            Section("JARA Native 0.6.1") { Text("Nagrania i dane lokalne. Analiza ChatGPT jest opcjonalna. Polecenia głosowe nadal korzystają z lokalnych reguł. Nagrywaj za wiedzą rozmówców i przesyłaj tylko dane, do których masz uprawnienia.") }
         }.navigationTitle("Więcej")
     }
 }

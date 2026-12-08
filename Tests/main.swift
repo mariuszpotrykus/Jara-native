@@ -200,3 +200,28 @@ test("SIWC: incomplete stream rejected", (try? stream.finish()) == nil)
 try stream.receive("{\"type\":\"response.completed\"}"); let completedText = try stream.finish(); test("SIWC: completed stream joined", completedText == "Jara")
 var failed = ChatGPTWire.Stream(); test("SIWC: limit failure rejected", (try? failed.receive("{\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"subscription_sharing_usage_limit_exceeded\"}}}")) == nil)
 let der = ChatGPTWire.rsaDER(n:Data([0x80]),e:Data([3])); test("SIWC: RSA DER positive integer", der == Data([0x30,7,2,2,0,0x80,2,1,3]))
+
+// 0.6.1: raw transport framing, including actual SSE separators.
+func parseSSE(_ raw: String) throws -> String {
+    var s = ChatGPTWire.SSE()
+    for b in raw.utf8 { try s.push(b); if s.completed { break } }
+    return try s.finish()
+}
+let sseA = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"Zażółć \"}"
+let sseB = "data: {\"type\":\"response.output_text.delta\",\"delta\":\"gęślą\"}"
+let sseC = "data: {\"type\":\"response.completed\"}"
+for sep in ["\n", "\r\n", "\r"] {
+    let raw = [": heartbeat", "", "event: response.output_text.delta", sseA, "", sseB, "", sseC, "", ""].joined(separator: sep)
+    test("SSE: separator \(sep.debugDescription), Unicode i wiele zdarzeń", (try? parseSSE(raw)) == "Zażółć gęślą")
+}
+test("SSE: wieloliniowe data", (try? parseSSE("data: {\"type\":\"response.output_text.delta\",\ndata: \"delta\":\"OK\"}\n\n" + sseC + "\n\n")) == "OK")
+test("SSE: BOM i komentarz", (try? parseSSE("\u{FEFF}: keepalive\n\n" + sseA + "\n\n" + sseC + "\n\n")) == "Zażółć ")
+test("SSE: brak terminalnego zdarzenia", (try? parseSSE(sseA + "\n\n")) == nil)
+test("SSE: DONE nie zastępuje completed", (try? parseSSE(sseA + "\n\ndata: [DONE]\n\n")) == nil)
+test("SSE: odrzuca błędny JSON", (try? parseSSE("data: {oops\n\n")) == nil)
+test("SSE: odrzuca przerwane terminalne zdarzenie", (try? parseSSE(sseA + "\n\n" + sseC)) == nil)
+test("SSE: błąd limitu po częściowej odpowiedzi", (try? parseSSE(sseA + "\n\ndata: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"subscription_sharing_usage_limit_exceeded\"}}}\n\n")) == nil)
+let diag = ChatGPTWire.responseDiagnostic(status:403,contentType:"application/json; charset=utf-8",requestID:"req_test",body:Data("{\"detail\":\"private contents\"}".utf8))
+test("HTTP: diagnostyka statusu i ID bez treści", diag.contains("403") && diag.contains("req_test") && diag.contains("detail") && !diag.contains("private contents"))
+test("HTTP: bezpieczne kody", ChatGPTWire.safeCode("private token value") == "nieznany")
+test("HTTP: HTML zamiast SSE", ChatGPTWire.responseDiagnostic(status:200,contentType:"text/html",requestID:nil,body:Data()).contains("HTML"))

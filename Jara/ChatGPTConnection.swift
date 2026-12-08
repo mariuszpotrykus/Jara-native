@@ -167,11 +167,25 @@ struct JaraAIModel: Codable, Identifiable { let slug: String; let display_name: 
     }
     func ask(_ prompt:String) async throws -> String {
         guard !busy, permitted, !model.isEmpty, models.contains(where:{$0.slug==model}) else { throw ChatGPTWire.error("Połącz konto i pobierz modele przed analizą.") }; busy=true; defer { busy=false }
-        let t=try await access(); var r=URLRequest(url:URL(string:ChatGPTWire.resource+"/responses")!); r.httpMethod="POST"; r.timeoutInterval=180; r.setValue("Bearer "+t,forHTTPHeaderField:"Authorization"); r.setValue("application/json",forHTTPHeaderField:"Content-Type"); r.httpBody=try ChatGPTWire.requestBody(model:model,prompt:prompt)
-        let (bytes,response)=try await net.bytes(for:r); guard let http=response as? HTTPURLResponse,(200..<300).contains(http.statusCode) else { throw ChatGPTWire.error("ChatGPT HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0). Sprawdź limity i połączenie.") }
-        var parser=ChatGPTWire.Stream(); var event:[String]=[]
-        for try await line in bytes.lines { if line.isEmpty { if !event.isEmpty { try parser.receive(event.joined(separator:"\n")); event=[] }; if parser.completed { break } } else if line.hasPrefix("data:") { event.append(String(line.dropFirst(5)).trimmingCharacters(in:.whitespaces)) } }
-        if !event.isEmpty && !parser.completed { try parser.receive(event.joined(separator:"\n")) }; return try parser.finish()
+        let t=try await access(); var r=URLRequest(url:URL(string:ChatGPTWire.resource+"/responses")!); r.httpMethod="POST"; r.timeoutInterval=180; r.setValue("Bearer "+t,forHTTPHeaderField:"Authorization"); r.setValue("application/json",forHTTPHeaderField:"Content-Type"); r.setValue("text/event-stream",forHTTPHeaderField:"Accept"); r.httpBody=try ChatGPTWire.requestBody(model:model,prompt:prompt)
+        let (bytes,response)=try await net.bytes(for:r)
+        guard let http=response as? HTTPURLResponse else { throw ChatGPTWire.error("Brak odpowiedzi HTTP ChatGPT.") }
+        let contentType=http.value(forHTTPHeaderField:"Content-Type")
+        let requestID=http.value(forHTTPHeaderField:"x-request-id")
+        let isSSE=contentType?.split(separator:";").first?.trimmingCharacters(in:.whitespacesAndNewlines).lowercased() == "text/event-stream"
+        guard (200..<300).contains(http.statusCode), isSSE else {
+            var body=Data()
+            for try await byte in bytes { body.append(byte); if body.count >= 32768 { break } }
+            throw ChatGPTWire.error(ChatGPTWire.responseDiagnostic(status:http.statusCode,contentType:contentType,requestID:requestID,body:body))
+        }
+        var parser=ChatGPTWire.SSE()
+        do {
+            for try await byte in bytes { try parser.push(byte); if parser.completed { break } }
+            return try parser.finish()
+        } catch {
+            let id=requestID.map { ", ID: \(ChatGPTWire.safeCode($0))" } ?? ""
+            throw ChatGPTWire.error("HTTP \(http.statusCode), SSE\(id): \(error.localizedDescription)")
+        }
     }
     func signOut() async {
         guard !busy else { return }; busy=true; defer { busy=false }; var revoked=false
