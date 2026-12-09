@@ -6,7 +6,13 @@ extension TaskPriority {
 struct TasksView: View {
     @EnvironmentObject var s: JaraStore
     @State private var query = ""
-    @State private var filters = TaskFilters()
+    @State private var filters = TaskFilters(status: .open)
+    @AppStorage("JaraShowCompleted") private var showCompleted = false
+    @State private var initializedStatus = false
+    @State private var showCalendar = false
+    @State private var deleteIDs: Set<UUID> = []
+    @State private var confirmDelete = false
+    @State private var bulkDelete = false
     @AppStorage("JaraTaskSort") private var sortRaw = TaskSort.priority.rawValue
     @State private var showFilters = false
     @State private var editor: TaskEditorItem?
@@ -17,18 +23,30 @@ struct TasksView: View {
         return filters
     }
     private var meetings: [Meeting] { s.data.meetings ?? [] }
-    private var items: [Todo] { TaskListLogic.visible(s.data.tasks, meetings: meetings, query: query, filters: activeFilters, sort: sort) }
-    private func reset() { filters = TaskFilters(); s.todayOnly = false; query = "" }
+    private var items: [Todo] { TaskListLogic.visible(s.data.tasks, meetings: meetings, query: query, filters: activeFilters, sort: sort, now: s.priorityClock) }
+    private func reset() { filters = TaskFilters(status: showCompleted ? .all : .open); s.todayOnly = false; query = "" }
     var body: some View {
         List {
             Section {
                 HStack {
                     summary("Otwarte", s.data.tasks.filter { !$0.done }.count, .mint)
                     Spacer()
-                    summary("Pilne", s.data.tasks.filter { !$0.done && $0.effectivePriority == .urgent }.count, .red)
+                    summary("Pilne", s.data.tasks.filter { !$0.done && $0.urgency(now: s.priorityClock) == .urgent }.count, .red)
                     Spacer()
                     summary("Zaległe", s.data.tasks.filter { TaskListLogic.overdue($0, now: Date(), calendar: .current) }.count, .orange)
                 }.padding(.vertical, 4)
+                Picker("Widok", selection: Binding(get: { activeFilters.status }, set: { value in s.todayOnly = false; filters.status = value; showCompleted = value == .all })) {
+                    Text("Otwarte").tag(TaskStatusFilter.open)
+                    Text("Wykonane").tag(TaskStatusFilter.done)
+                    Text("Wszystkie").tag(TaskStatusFilter.all)
+                }.pickerStyle(.segmented)
+                HStack {
+                    Button { showCalendar = true } label: { Label("Kalendarz", systemImage: "calendar") }.buttonStyle(.borderless)
+                    Spacer()
+                    if s.data.tasks.contains(where: { $0.done }) {
+                        Button(role: .destructive) { deleteIDs = Set(s.data.tasks.filter { $0.done }.map(\.id)); bulkDelete = true; confirmDelete = true } label: { Label("Usuń wykonane", systemImage: "trash") }.buttonStyle(.borderless)
+                    }
+                }
                 HStack {
                     Button { if s.todayOnly { filters = activeFilters; s.todayOnly = false }; showFilters = true } label: { Label("Filtry (\(activeFilters.count))", systemImage: "line.3.horizontal.decrease.circle") }.buttonStyle(.borderless)
                     Spacer()
@@ -51,9 +69,10 @@ struct TasksView: View {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text(t.title).font(.body).strikethrough(t.done).foregroundStyle(t.done ? Color.secondary : Color.primary)
                                 HStack(spacing: 8) {
-                                    Label(t.effectivePriority.label, systemImage: "flag.fill").foregroundStyle(t.effectivePriority.color)
+                                    Label(t.urgencyLabel(now: s.priorityClock), systemImage: "flag.fill").foregroundStyle(t.urgency(now: s.priorityClock).color)
                                     Text(TaskListLogic.source(t, meetings: meetings).label).foregroundStyle(.secondary)
                                 }.font(.caption)
+                                if let end = t.deadline(), !t.done { Text("Pozostało: \(max(0, Int(end.timeIntervalSince(s.priorityClock)/3600))) godz. · Lead time: \(Int(t.leadHours ?? 0)) godz.").font(.caption).foregroundStyle(.secondary) }
                                 if let due = t.due {
                                     let late = TaskListLogic.overdue(t, now: Date(), calendar: .current)
                                     Label((late ? "Zaległe · " : "") + due.formatted(date: .abbreviated, time: t.dateOnly == true ? .omitted : .shortened), systemImage: "calendar").font(.caption).foregroundStyle(late ? Color.orange : Color.secondary)
@@ -62,12 +81,13 @@ struct TasksView: View {
                         }.buttonStyle(.borderless)
                         Menu {
                             ForEach(TaskPriority.allCases) { p in
-                                Button { if var current = s.data.tasks.first(where: { $0.id == t.id }) { current.priority = p; Task { await s.updateTask(current) } } } label: { if t.effectivePriority == p { Label(p.label, systemImage: "checkmark") } else { Text(p.label) } }
+                                Button { if var current = s.data.tasks.first(where: { $0.id == t.id }) { current.priority = p; Task { await s.updateTask(current) } } } label: { if t.basePriority == p { Label(p.label, systemImage: "checkmark") } else { Text(p.label) } }
                             }
                             Button("Edytuj zadanie") { editor = TaskEditorItem(task: t) }
+                            Button("Usuń zadanie", role: .destructive) { requestDelete(t) }
                         } label: { Image(systemName: "ellipsis.circle").font(.title3).foregroundStyle(.secondary) }.accessibilityLabel("Priorytet i edycja")
                     }.padding(.vertical, 4)
-                    .swipeActions { Button(role: .destructive) { s.deleteTask(t) } label: { Label("Usuń", systemImage: "trash") }; Button { editor = TaskEditorItem(task: t) } label: { Label("Edytuj", systemImage: "pencil") }.tint(.blue) }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) { Button(role: .destructive) { requestDelete(t) } label: { Label("Usuń", systemImage: "trash") }; Button { editor = TaskEditorItem(task: t) } label: { Label("Edytuj", systemImage: "pencil") }.tint(.blue) }
                 }
             }
         }.searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Szukaj zadań")
@@ -75,7 +95,7 @@ struct TasksView: View {
         .toolbar {
             ToolbarItem(placement: .topBarLeading) { Button { s.readTasks(today: s.todayOnly, selection: items) } label: { Image(systemName: "speaker.wave.2") }.disabled(s.recording || s.busy).accessibilityLabel("Odczytaj zadania") }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button { query = ""; filters = TaskFilters(); s.todayOnly.toggle() } label: { Image(systemName: s.todayOnly ? "calendar.circle.fill" : "calendar.circle") }.accessibilityLabel(s.todayOnly ? "Pokaż wszystkie" : "Pokaż dzisiejsze")
+                Button { query = ""; filters = TaskFilters(status: showCompleted ? .all : .open); s.todayOnly.toggle() } label: { Image(systemName: s.todayOnly ? "calendar.circle.fill" : "calendar.circle") }.accessibilityLabel(s.todayOnly ? "Pokaż wszystkie" : "Pokaż dzisiejsze")
                 Button { s.tab = 0; Task { await s.start(voice: true) } } label: { Image(systemName: "mic.fill") }.disabled(s.busy || s.recording).accessibilityLabel("Polecenie głosowe")
                 Menu {
                     Button { editor = TaskEditorItem(task: nil) } label: { Label("Wpisz ręcznie", systemImage: "pencil") }
@@ -84,11 +104,20 @@ struct TasksView: View {
                 } label: { Image(systemName: "plus") }.accessibilityLabel("Nowe zadanie")
             }
         }
+        .sheet(isPresented: $showCalendar) { NavigationStack { TaskCalendarView() }.environmentObject(s) }
+        .confirmationDialog(bulkDelete ? "Usunąć wszystkie wykonane zadania?" : "Usunąć zadanie?", isPresented: $confirmDelete, titleVisibility: .visible) {
+            Button(bulkDelete ? "Usuń wykonane (\(deleteIDs.count))" : "Usuń", role: .destructive) { s.deleteTasks(ids: deleteIDs, completedOnly: bulkDelete); deleteIDs = [] }
+            Button("Anuluj", role: .cancel) { deleteIDs = [] }
+        } message: { Text("Usunięcie jest trwałe. Opisy spotkań pozostaną, ale zadania znikną z listy i kalendarza.") }
         .sheet(isPresented: $photoImport) { PhotoTaskView().environmentObject(s) }
         .sheet(isPresented: $showFilters) { TaskFilterView(filters: $filters) }
         .sheet(item: $editor) { item in TaskEditorView(task: item.task).environmentObject(s) }
-        .onChange(of: s.todayOnly) { _, value in if value { query = ""; filters = TaskFilters() } }
-        .onChange(of: s.taskFilterReset) { _, _ in query = ""; filters = TaskFilters() }
+        .onAppear { if !initializedStatus { initializedStatus = true; if showCompleted { filters.status = .all } } }
+        .onChange(of: filters.status) { _, value in showCompleted = value == .all }
+        .onChange(of: s.todayOnly) { _, value in if value { query = ""; filters = TaskFilters(status: .open) } }
+        .onChange(of: s.taskFilterReset) { _, _ in query = ""; filters = TaskFilters(status: .open) }
+    }
+    private func requestDelete(_ t: Todo) { deleteIDs = [t.id]; bulkDelete = false; confirmDelete = true
     }
     private var filterDescription: String {
         var names: [String] = []
@@ -119,24 +148,26 @@ private struct TaskFilterView: View {
         }
     }
 }
-private struct TaskEditorItem: Identifiable { let id = UUID(); let task: Todo? }
-private struct TaskEditorView: View {
+struct TaskEditorItem: Identifiable { let id = UUID(); let task: Todo? }
+struct TaskEditorView: View {
     @EnvironmentObject var s: JaraStore
     @Environment(\.dismiss) private var dismiss
     let task: Todo?
     @State private var title: String
     @State private var priority: TaskPriority
+    @State private var leadHours: Double
     @State private var mode: DueMode
     @State private var due: Date
     @State private var done: Bool
     @State private var saving = false
     private enum DueMode: String, CaseIterable, Identifiable { case none = "Bez terminu", day = "Tylko dzień", timed = "Dzień i godzina"; var id: String { rawValue } }
-    init(task: Todo?) {
+    init(task: Todo?, suggestedDay: Date? = nil) {
         self.task = task
         _title = State(initialValue: task?.title ?? "")
-        _priority = State(initialValue: task?.effectivePriority ?? .normal)
-        _mode = State(initialValue: task?.due == nil ? .none : (task?.dateOnly == true ? .day : .timed))
-        _due = State(initialValue: task?.due ?? Date().addingTimeInterval(3600))
+        _priority = State(initialValue: task?.basePriority ?? .normal)
+        _leadHours = State(initialValue: task?.leadHours ?? 0)
+        _mode = State(initialValue: task == nil && suggestedDay != nil ? .day : (task?.due == nil ? .none : (task?.dateOnly == true ? .day : .timed)))
+        _due = State(initialValue: task?.due ?? suggestedDay ?? Date().addingTimeInterval(3600))
         _done = State(initialValue: task?.done ?? false)
     }
     var body: some View {
@@ -144,11 +175,14 @@ private struct TaskEditorView: View {
             Form {
                 Section("Zadanie") {
                     TextField("Co masz zrobić?", text: $title, axis: .vertical)
-                    Picker("Priorytet", selection: $priority) { ForEach(TaskPriority.allCases) { Text($0.label).tag($0) } }
+                    Picker("Priorytet bazowy", selection: $priority) { ForEach(TaskPriority.allCases) { Text($0.label).tag($0) } }
                     if task != nil { Toggle("Wykonane", isOn: $done) }
                 }
                 if let origin = task?.photoOrigin { Section("Źródło zadania") { NavigationLink { PhotoOriginView(origin: origin).environmentObject(s) } label: { Label(origin.files.isEmpty ? "Otwórz tekst" : "Otwórz zdjęcia i tekst", systemImage: "photo.on.rectangle") } } }
+                if let task { Section("Aktualizacje") { NavigationLink("Historia i notatki") { NotesView(taskID: task.id) } } }
                 Section("Termin") {
+                    Stepper("Lead time: \(leadHours, specifier: "%.0f") godz.", value: $leadHours, in: 0...720, step: 1)
+                    Text("Czas potrzebny na realizację. Priorytet rośnie, gdy maleje zapas czasu.").font(.caption).foregroundStyle(.secondary)
                     Picker("Rodzaj terminu", selection: $mode) { ForEach(DueMode.allCases) { Text($0.rawValue).tag($0) } }
                     if mode != .none { DatePicker("Termin", selection: $due, displayedComponents: mode == .day ? [.date] : [.date, .hourAndMinute]) }
                     if mode == .day { Text("Dzień bez godziny nie ustawia powiadomienia.").font(.caption).foregroundStyle(.secondary) }
@@ -164,9 +198,9 @@ private struct TaskEditorView: View {
                         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
                         let date: Date? = mode == .none ? nil : (mode == .day ? Calendar.current.startOfDay(for: due) : due)
                         if var edited = task {
-                            edited.title = name; edited.priority = priority; edited.due = date; edited.dateOnly = mode == .day; edited.done = done
+                            edited.title = name; edited.priority = priority; edited.due = date; edited.dateOnly = mode == .day; edited.done = done; edited.leadHours = leadHours > 0 ? leadHours : nil
                             if await s.updateTask(edited) { dismiss() }
-                        } else if await s.addTask(name, due: date, dateOnly: mode == .day, priority: priority) != nil { dismiss() }
+                        } else if await s.addTask(name, due: date, dateOnly: mode == .day, priority: priority, leadHours: leadHours > 0 ? leadHours : nil) != nil { dismiss() }
                     }
                 }.disabled(saving || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
             }

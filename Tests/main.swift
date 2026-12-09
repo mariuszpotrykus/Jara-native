@@ -118,7 +118,7 @@ let completedTask = Todo(title: "Odebrać przesyłkę", due: yesterday, done: tr
 let sample = [todayTask, lowTask, completedTask, highTask, urgentTask]
 func visible(_ filter: TaskFilters = TaskFilters(), _ order: TaskSort = .priority, _ query: String = "") -> [Todo] { TaskListLogic.visible(sample, query: query, filters: filter, sort: order, now: base, calendar: cal) }
 test("starsze zadania: domyślny normalny, brak fikcyjnej daty i źródła", legacy.tasks[0].effectivePriority == .normal && legacy.tasks[0].createdAt == nil && legacy.tasks[0].source == nil)
-test("priorytet malejąco", visible().map(\.effectivePriority) == [.urgent,.urgent,.high,.normal,.low])
+test("priorytet malejąco", visible().map { $0.urgency(now: base, calendar: cal) } == [.urgent,.urgent,.urgent,.urgent,.low])
 test("priorytet rosnąco", visible(TaskFilters(), .priorityLow).first?.id == lowTask.id)
 test("termin najbliższy: bez terminu na końcu", visible(TaskFilters(), .due).last?.id == lowTask.id && visible(TaskFilters(), .due).first?.due == yesterday)
 test("termin najdalszy: bez terminu na końcu", visible(TaskFilters(), .dueLate).first?.id == highTask.id && visible(TaskFilters(), .dueLate).last?.id == lowTask.id)
@@ -237,3 +237,58 @@ test("HTTP: valid headerless SSE completes", ChatGPTWire.canReadSSE(status:200,c
 test("HTTP: headerless HTML never completes", ChatGPTWire.canReadSSE(status:200,contentType:nil) && (try? parseSSE("<html>error</html>")) == nil)
 test("HTTP: diagnostic distinguishes missing type", ChatGPTWire.responseDiagnostic(status:200,contentType:nil,requestID:nil,body:Data()).contains("brak Content-Type"))
 test("HTTP: diagnostic distinguishes generic type", ChatGPTWire.responseDiagnostic(status:200,contentType:"application/octet-stream",requestID:nil,body:Data()).contains("application/octet-stream"))
+
+// 0.6.3: calendar, completed-task deletion, chat history and migration.
+let december = WorkspaceLogic.monthCells(base, calendar: cal)
+test("calendar: 31 days in December", december.compactMap { $0 }.count == 31)
+test("calendar: Tuesday December 1 after Monday blank", december[0] == nil && cal.component(.day, from: december[1]!) == 1)
+test("calendar: full weeks", december.count % 7 == 0)
+let febLeap = cal.date(from: DateComponents(year: 2028, month: 2, day: 12))!
+let febNormal = cal.date(from: DateComponents(year: 2027, month: 2, day: 12))!
+test("calendar: leap year", WorkspaceLogic.monthCells(febLeap, calendar: cal).compactMap { $0 }.count == 29)
+test("calendar: normal February", WorkspaceLogic.monthCells(febNormal, calendar: cal).compactMap { $0 }.count == 28)
+let dstMonth = cal.date(from: DateComponents(year: 2026, month: 3, day: 12))!
+let marchDays = WorkspaceLogic.monthCells(dstMonth, calendar: cal).compactMap { $0 }
+test("calendar: DST preserves day numbers", marchDays.map { cal.component(.day, from: $0) } == Array(1...31))
+let dayGroups = WorkspaceLogic.byDay([todayTask, lowTask, highTask, completedTask], calendar: cal)
+test("calendar: no date excluded", dayGroups.values.flatMap { $0 }.count == 3 && !dayGroups.values.flatMap { $0 }.contains { $0.id == lowTask.id })
+test("calendar: day-only and time grouped", WorkspaceLogic.byDay([todayTask, Todo(title:"test",due:base)], calendar: cal)[dayStart]?.count == 2)
+let bulk = WorkspaceLogic.deleting([todayTask, completedTask], ids: [todayTask.id, completedTask.id], completedOnly: true)
+test("delete: completed-only protects open task", bulk.kept.map(\.id) == [todayTask.id] && bulk.removed.map(\.id) == [completedTask.id])
+let singleDelete = WorkspaceLogic.deleting([todayTask, completedTask], ids: [todayTask.id], completedOnly: false)
+test("delete: selected task only", singleDelete.kept.map(\.id) == [completedTask.id])
+let history = (0..<14).map { JaraChatMessage(role: $0 % 2 == 0 ? .user : .assistant, text: "message-\($0)-end") }
+let chatPrompt = WorkspaceLogic.chatPrompt(context: "context", history: history, question: "unique-current-question")
+test("chat: latest 12 only", !chatPrompt.contains("message-0-end") && !chatPrompt.contains("message-1-end") && chatPrompt.contains("message-2-end") && chatPrompt.contains("message-13-end"))
+test("chat: role included and current question once", chatPrompt.contains("\"role\":\"assistant\"") && chatPrompt.components(separatedBy:"unique-current-question").count == 2)
+var withChat = oldStored; withChat.chatHistory = history
+let chatRoundTrip = try JSONDecoder().decode(Stored.self, from: JSONEncoder().encode(withChat))
+test("chat: history round trip", chatRoundTrip.chatHistory == history && chatRoundTrip.tasks.map(\.id) == oldStored.tasks.map(\.id))
+let noChat = try JSONDecoder().decode(Stored.self, from: JSONEncoder().encode(oldStored))
+test("chat: old data with absent history loads", noChat.chatHistory == nil && noChat.tasks.map(\.id) == oldStored.tasks.map(\.id))
+
+let note064 = PersonalNote(title: "Temat", text: "Treść", taskID: UUID(), meetingID: UUID(), pinned: true)
+var stored064 = Stored()
+stored064.personalNotes = [note064]
+stored064.plannedMeetings = [PlannedMeeting(title: "Plan")]
+let decoded064 = try! JSONDecoder().decode(Stored.self, from: JSONEncoder().encode(stored064))
+precondition(decoded064.personalNotes?.first?.taskID == note064.taskID && decoded064.personalNotes?.first?.meetingID == note064.meetingID && decoded064.personalNotes?.first?.pinned == true)
+precondition(decoded064.plannedMeetings?.first?.title == "Plan")
+let legacy064 = try! JSONDecoder().decode(Stored.self, from: Data("{\"conversations\":[],\"tasks\":[]}".utf8))
+precondition(legacy064.personalNotes == nil && legacy064.plannedMeetings == nil)
+print("PASS: 0.6.4 note links, planned meeting and legacy migration")
+let leadBase = Date(timeIntervalSince1970: 1800000000)
+var leadTask = Todo(title: "Lead", due: leadBase.addingTimeInterval(10*86400), priority: .low, leadHours: 120)
+test("lead: 5 days slack", leadTask.urgency(now: leadBase) == .normal)
+test("lead: escalates", leadTask.urgency(now: leadBase.addingTimeInterval(4*86400)) == .urgent)
+test("lead: critical before deadline", leadTask.urgencyRank(now: leadBase.addingTimeInterval(6*86400)) == 4)
+test("lead: overdue", leadTask.urgencyRank(now: leadBase.addingTimeInterval(11*86400)) == 5)
+leadTask.priority = .high
+test("lead: manual priority floor", leadTask.urgency(now: leadBase) == .high)
+leadTask.done = true
+test("lead: completed not escalated", leadTask.urgencyRank(now: leadBase.addingTimeInterval(11*86400)) == 2)
+let leadRound = try JSONDecoder().decode(Todo.self, from: JSONEncoder().encode(leadTask))
+test("lead: persistence", leadRound.leadHours == 120)
+test("lead: legacy migration", legacy.tasks[0].leadHours == nil)
+let gapRound = try JSONDecoder().decode(Conversation.self, from: JSONEncoder().encode(Conversation(file: "test.m4a", recordingGaps: 2)))
+test("recording: gap metadata persistence", gapRound.recordingGaps == 2)

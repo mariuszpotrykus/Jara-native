@@ -102,6 +102,7 @@ struct MeetingsView: View {
     var body: some View {
         let meetings = (s.data.meetings ?? []).sorted { $0.date > $1.date }.filter { $0.matches(query) }
         List {
+            NavigationLink("Przyszłe spotkania i tematy") { PlannedMeetingsView() }
             if meetings.isEmpty { Text(query.isEmpty ? "Nie masz zapisanych spotkań. Otwórz rozmowę i przekaż jej tekst do ChatGPT." : "Brak wyników wyszukiwania.").foregroundStyle(.secondary) }
             ForEach(meetings) { m in
                 NavigationLink { MeetingDetailView(id: m.id) } label: {

@@ -19,7 +19,6 @@ import UIKit
     @Published var taskFilterReset = 0
     private var recorder: AVAudioRecorder?
     private var player: AVAudioPlayer?
-    private var active: Conversation?
     @Published var engine: SpeechEngine = .apple { didSet { UserDefaults.standard.set(engine.rawValue, forKey: "JaraSpeechEngine") } }
     @Published var spokenReplies = true { didSet { UserDefaults.standard.set(spokenReplies, forKey: "JaraSpokenReplies") } }
     @Published var processingID: UUID?
@@ -28,6 +27,15 @@ import UIKit
     private let localSpeech = LocalSpeech()
     private let speaker = AVSpeechSynthesizer()
     private var interruption: NSObjectProtocol?
+    private var recoveryObservers: [NSObjectProtocol] = []
+    private var retryTask: Task<Void, Never>?
+    private var segments: [Conversation] = []
+    private var interrupted = false
+    @Published var microphoneLive = false
+    @Published var recordingGaps = 0
+    @Published var recordingStatus = ""
+    @Published var priorityClock = Date()
+    private var clockTask: Task<Void, Never>?
     private let folder = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Jara", isDirectory: true)
     private var stateURL: URL { folder.appendingPathComponent("state.json") }
     override init() {
@@ -46,14 +54,33 @@ import UIKit
         } catch { message = "Błąd odczytu danych: \(error.localizedDescription)" }
         interruption = NotificationCenter.default.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] note in
             let type = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
-            if type == AVAudioSession.InterruptionType.began.rawValue {
-                Task { @MainActor in
-                    guard let self, self.recording else { return }
-                    self.stop(); self.message = "Nagrywanie przerwane przez system. Zapisano dostępny fragment."
+            Task { @MainActor in
+                guard let self, self.recording else { return }
+                if type == AVAudioSession.InterruptionType.began.rawValue {
+                    self.interrupted = true; self.suspendRecording()
+                } else if type == AVAudioSession.InterruptionType.ended.rawValue {
+                    self.interrupted = false; self.resumeRecording()
                 }
             }
         }
+        for name in [AVAudioSession.mediaServicesWereResetNotification, AVAudioSession.routeChangeNotification, UIApplication.didBecomeActiveNotification] {
+            recoveryObservers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    if name == AVAudioSession.mediaServicesWereResetNotification { self.interrupted = false; self.suspendRecording() }
+                    if name == UIApplication.didBecomeActiveNotification { self.interrupted = false; self.priorityClock = Date() }
+                    if self.recording && self.recorder?.isRecording != true { self.suspendRecording(); self.resumeRecording() }
+                }
+            })
+        }
+        clockTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 30_000_000_000) } catch { return }
+                self?.priorityClock = Date()
+            }
+        }
     }
+
     func persist() throws { try JSONEncoder().encode(data).write(to: stateURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
     func save() {
         do { try persist() }
@@ -67,39 +94,90 @@ import UIKit
         guard allowed else { message = "Włącz mikrofon w Ustawieniach iPhone’a."; return }
         stopPlayback()
         speaker.stopSpeaking(at: .immediate)
+        segments = []; recordingGaps = 0; interrupted = false
+        voiceMode = voice; started = Date(); recording = true
+        resumeRecording()
+        retryTask = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                do { try await Task.sleep(nanoseconds: 2_000_000_000) } catch { return }
+                guard let self, self.recording else { return }
+                if self.recorder?.isRecording != true {
+                    self.suspendRecording(); self.resumeRecording()
+                }
+            }
+        }
+    }
+    private func suspendRecording() {
+        guard recording else { return }
+        if microphoneLive { recordingGaps += 1 }
+        microphoneLive = false
+        let old = recorder; recorder = nil; old?.stop()
+        recordingStatus = "Przerwa w nagrywaniu — oczekiwanie na mikrofon"
+    }
+    private func resumeRecording() {
+        guard recording, !interrupted, recorder?.isRecording != true else { return }
+        recordingStatus = "Wznawianie nagrywania…"
         do {
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playAndRecord, mode: .default, options: [.defaultToSpeaker])
             try session.setActive(true)
-            let c = Conversation(file: "\(UUID().uuidString).m4a", isCommand: voice)
+            let c = Conversation(date: started ?? Date(), file: "\(UUID().uuidString).m4a", isCommand: voiceMode)
             let r = try AVAudioRecorder(url: url(c), settings: [AVFormatIDKey: Int(kAudioFormatMPEG4AAC), AVSampleRateKey: 44100, AVNumberOfChannelsKey: 1, AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue])
             r.delegate = self
-            guard r.prepareToRecord() else { throw NSError(domain: "Jara", code: 1, userInfo: [NSLocalizedDescriptionKey: "Nie przygotowano nagrywania"]) }
+            guard r.prepareToRecord() else { throw LocalSpeech.failure("Nie przygotowano nagrywania") }
             try FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication], ofItemAtPath: url(c).path)
-            guard r.record() else { throw NSError(domain: "Jara", code: 2, userInfo: [NSLocalizedDescriptionKey: "Nie rozpoczęto nagrywania"]) }
-            recorder = r; active = c; started = Date(); recording = true; voiceMode = voice; message = ""
-        } catch { message = error.localizedDescription; try? AVAudioSession.sharedInstance().setActive(false) }
+            guard r.record() else { throw LocalSpeech.failure("Mikrofon niedostępny") }
+            recorder = r; segments.append(c); microphoneLive = true; recordingStatus = "Nagrywanie trwa"
+        } catch { recordingStatus = "Brak dostępu do mikrofonu — ponawiam próbę" }
     }
-    @discardableResult func stop() -> Conversation? {
+    @discardableResult func stop() async -> Conversation? {
         guard recording else { return nil }
-        let captured = active
-        voiceMode = false
-        recording = false; started = nil
-        recorder?.stop(); recorder = nil
-        if let c = active { data.conversations.insert(c, at: 0); save() }
-        active = nil
+        recording = false; microphoneLive = false; started = nil; voiceMode = false
+        retryTask?.cancel(); retryTask = nil
+        let old = recorder; recorder = nil; old?.stop()
+        let parts = segments; segments = []; interrupted = false
+        var mergeOutput: URL?
         try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-        return captured
+        busy = true; defer { busy = false }
+        guard let first = parts.first else { message = "Nie udało się uzyskać dostępu do mikrofonu."; return nil }
+        if parts.count == 1 { var single = first; single.recordingGaps = recordingGaps; data.conversations.insert(single, at: 0); save(); return single }
+        // Keep originals until the merged file and index are durably saved.
+        do {
+            let composition = AVMutableComposition()
+            guard let track = composition.addMutableTrack(withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid) else { throw LocalSpeech.failure("Brak ścieżki audio") }
+            var cursor = CMTime.zero
+            for part in parts {
+                let asset = AVURLAsset(url: url(part))
+                let duration = try await asset.load(.duration)
+                guard duration.seconds.isFinite, duration.seconds > 0, let source = try await asset.loadTracks(withMediaType: .audio).first else { throw LocalSpeech.failure("Nieczytelny fragment") }
+                try track.insertTimeRange(CMTimeRange(start: .zero, duration: duration), of: source, at: cursor)
+                cursor = CMTimeAdd(cursor, duration)
+            }
+            var merged = first; merged.file = "\(UUID().uuidString).m4a"; merged.recordingGaps = recordingGaps
+            guard let export = AVAssetExportSession(asset: composition, presetName: AVAssetExportPresetAppleM4A) else { throw LocalSpeech.failure("Brak eksportera") }
+            mergeOutput = url(merged); export.outputURL = mergeOutput; export.outputFileType = .m4a
+            await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in export.exportAsynchronously { c.resume() } }
+            guard export.status == .completed else { throw export.error ?? LocalSpeech.failure("Nie połączono fragmentów") }
+            data.conversations.insert(merged, at: 0)
+            do { try persist() } catch { data.conversations.removeAll { $0.id == merged.id }; throw error }
+            for part in parts { try? FileManager.default.removeItem(at: url(part)) }
+            return merged
+        } catch {
+            if let mergeOutput { try? FileManager.default.removeItem(at: mergeOutput) }
+            data.conversations.insert(contentsOf: parts, at: 0); save()
+            message = "Nie połączono nagrania. Zachowano wszystkie fragmenty osobno w Rozmowach."
+            return nil
+        }
     }
-    func stopAndAnalyze() async { if let c = stop() { await transcribe(c) } }
+    func stopAndAnalyze() async { if let c = await stop() { await transcribe(c) } }
     nonisolated func audioRecorderDidFinishRecording(_ recorder: AVAudioRecorder, successfully flag: Bool) {
         Task { @MainActor in
-            if self.recording, self.recorder === recorder { self.stop(); self.message = flag ? "Nagrywanie zakończone przez system." : "Nagrywanie zakończone błędem." }
+            if self.recording, self.recorder === recorder { self.suspendRecording(); self.resumeRecording() }
         }
     }
     nonisolated func audioRecorderEncodeErrorDidOccur(_ recorder: AVAudioRecorder, error: Error?) {
         Task { @MainActor in
-            if self.recorder === recorder { self.stop(); self.message = "Błąd zapisu dźwięku: \(error?.localizedDescription ?? "nieznany")" }
+            if self.recording, self.recorder === recorder { self.suspendRecording() }
         }
     }
     func play(_ c: Conversation) {
@@ -224,9 +302,9 @@ import UIKit
         for d in chosen { await addTask(TaskParser.clean(d.title), due: d.due, dateOnly: d.dateOnly, priority: d.priority, source: .voice) }
         todayOnly = false; tab = 2; speak("Zakończono zapisywanie wybranych zadań.")
     }
-    @discardableResult func addTask(_ title: String, due: Date?, dateOnly: Bool = false, priority: TaskPriority = .normal, source: TaskSource = .manual) async -> UUID? {
+    @discardableResult func addTask(_ title: String, due: Date?, dateOnly: Bool = false, priority: TaskPriority = .normal, source: TaskSource = .manual, leadHours: Double? = nil) async -> UUID? {
         if let existing = data.tasks.first(where: { TaskParser.fold($0.title) == TaskParser.fold(title) && $0.due == due }) { return existing.id }
-        let t = Todo(title: title, due: due, dateOnly: dateOnly, priority: priority, createdAt: Date(), source: source); data.tasks.append(t)
+        let t = Todo(title: title, due: due, dateOnly: dateOnly, priority: priority, createdAt: Date(), source: source, leadHours: leadHours); data.tasks.append(t)
         do { try persist() } catch { data.tasks.removeAll { $0.id == t.id }; message = "Nie zapisano zadania: \(error.localizedDescription)"; return nil }
         await scheduleReminder(t)
         return t.id
@@ -287,15 +365,31 @@ import UIKit
         current.done.toggle()
         Task { await updateTask(current) }
     }
-    func deleteTask(_ t: Todo) {
+    func deleteTask(_ t: Todo) { deleteTasks(ids: [t.id]) }
+    func deleteTasks(ids: Set<UUID>, completedOnly: Bool = false) {
         let before = data.tasks
-        data.tasks.removeAll { $0.id == t.id }
-        do { try persist() } catch { data.tasks = before; message = "Nie usunięto zadania: \(error.localizedDescription)"; return }
-        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [t.id.uuidString])
-        for file in t.photoOrigin?.files ?? [] where !data.tasks.contains(where: { $0.photoOrigin?.files.contains(file) == true }) {
+        let plan = WorkspaceLogic.deleting(before, ids: ids, completedOnly: completedOnly)
+        guard !plan.removed.isEmpty else { return }
+        data.tasks = plan.kept
+        do { try persist() } catch { data.tasks = before; message = "Nie usunięto zadań: \(error.localizedDescription)"; return }
+        let identifiers = plan.removed.map { $0.id.uuidString }
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: identifiers)
+        UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
+        for file in Set(plan.removed.flatMap { $0.photoOrigin?.files ?? [] }) where !data.tasks.contains(where: { $0.photoOrigin?.files.contains(file) == true }) {
             if let url = photoURL(file) { try? FileManager.default.removeItem(at: url) }
         }
     }
+    @discardableResult func appendChat(_ entry: JaraChatMessage) -> Bool {
+        let before = data.chatHistory
+        data.chatHistory = (before ?? []) + [entry]
+        do { try persist(); return true } catch { data.chatHistory = before; message = "Nie zapisano wiadomości: \(error.localizedDescription)"; return false }
+    }
+    func clearChat() {
+        let before = data.chatHistory
+        data.chatHistory = []
+        do { try persist() } catch { data.chatHistory = before; message = "Nie usunięto historii: \(error.localizedDescription)" }
+    }
+
 }
 
 @main struct JaraApp: App {
@@ -307,11 +401,11 @@ struct RootView: View {
     @EnvironmentObject var s: JaraStore
     var body: some View {
         TabView(selection: $s.tab) {
-            NavigationStack { RecordView() }.tabItem { Label("Słuchaj", systemImage: "mic.fill") }.tag(0)
-            NavigationStack { LibraryView() }.tabItem { Label("Rozmowy", systemImage: "waveform") }.tag(1)
-            NavigationStack { TasksView() }.tabItem { Label("Zadania", systemImage: "checklist") }.tag(2)
-            NavigationStack { MeetingsView() }.tabItem { Label("Spotkania", systemImage: "person.2") }.tag(4)
-            NavigationStack { SettingsView() }.tabItem { Label("Więcej", systemImage: "gearshape") }.tag(3)
+            NavigationStack { RecordView().modifier(QuickAddModifier()) }.tabItem { Label("Słuchaj", systemImage: "mic.fill") }.tag(0)
+            NavigationStack { LibraryView().modifier(QuickAddModifier()) }.tabItem { Label("Rozmowy", systemImage: "waveform") }.tag(1)
+            NavigationStack { TasksView().modifier(QuickAddModifier()) }.tabItem { Label("Zadania", systemImage: "checklist") }.tag(2)
+            NavigationStack { MeetingsView().modifier(QuickAddModifier()) }.tabItem { Label("Spotkania", systemImage: "person.2") }.tag(4)
+            NavigationStack { SettingsView().modifier(QuickAddModifier()) }.tabItem { Label("Więcej", systemImage: "gearshape") }.tag(3)
         }.tint(.mint).sheet(isPresented: $s.review) { DraftReviewView() }.alert("JARA", isPresented: Binding(get: { !s.message.isEmpty }, set: { if !$0 { s.message = "" } })) { Button("OK") { s.message = "" } } message: { Text(s.message) }
     }
 }
@@ -323,16 +417,18 @@ struct RecordView: View {
                 Text("Twoja osobista asystentka").foregroundStyle(.secondary)
                 VStack(spacing: 20) {
                     Image(systemName: s.recording ? "waveform" : "mic.circle").font(.system(size: 66)).foregroundStyle(s.recording ? .red : .mint)
-                    Text(s.recording ? (s.voiceMode ? "Słucham polecenia" : "Nagrywanie trwa") : "Gotowa do słuchania").font(.title2.bold())
+                    Text(s.recording ? (s.microphoneLive ? (s.voiceMode ? "Słucham polecenia" : "Nagrywanie trwa") : s.recordingStatus) : "Gotowa do słuchania").font(.title2.bold())
+                    if s.recording && s.recordingGaps > 0 { Text("Przerwy mikrofonu: \(s.recordingGaps)").foregroundStyle(.orange) }
                     if let started = s.started { Text(started, style: .timer).font(.system(size: 42, weight: .semibold, design: .monospaced)) }
                     Button { if s.recording { Task { await s.stopAndAnalyze() } } else { Task { await s.start() } } } label: { Label(s.recording ? (s.voiceMode ? "Zakończ i analizuj" : "Zakończ i transkrybuj") : "Rozpocznij nagrywanie", systemImage: s.recording ? "stop.fill" : "mic.fill").frame(maxWidth: .infinity).padding(10) }.buttonStyle(.borderedProminent).tint(s.recording ? .red : .mint).disabled(s.busy)
-                    if s.recording && !s.voiceMode { Button("Zakończ tylko z zapisem") { s.stop() }.disabled(s.busy) }
+                    if s.recording && !s.voiceMode { Button("Zakończ tylko z zapisem") { Task { await s.stop() } }.disabled(s.busy) }
                     if !s.recording { Button { Task { await s.start(voice: true) } } label: { Label("Polecenie głosowe", systemImage: "mic.badge.plus").frame(maxWidth: .infinity).padding(8) }.buttonStyle(.bordered).disabled(s.busy) }
                     if s.busy { AnalysisProgressView() }
                     Text("Po rozpoczęciu możesz zablokować ekran. Nagranie jest zapisywane lokalnie.").font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }.padding(24).frame(maxWidth: .infinity).background(.thinMaterial, in: RoundedRectangle(cornerRadius: 24))
                 Text("Powiedz np. Jara, dodaj zadanie: zadzwonić jutro o 10 do dostawcy. Możesz też powiedzieć: Pokaż zadania.").font(.footnote).foregroundStyle(.secondary)
                 HStack { stat("Rozmowy", s.data.conversations.count); stat("Otwarte zadania", s.data.tasks.filter{ !$0.done }.count) }
+                NavigationLink { JaraChatView() } label: { Label("Porozmawiaj z Jarą", systemImage: "bubble.left.and.bubble.right").frame(maxWidth: .infinity) }.buttonStyle(.bordered)
                 Text("Nagrywanie tylko po Twoim poleceniu i za wiedzą rozmówców.").font(.footnote).foregroundStyle(.secondary)
             }.padding()
         }.navigationTitle("JARA AI")
@@ -353,6 +449,7 @@ struct ConversationView: View {
         if let c = s.data.conversations.first(where: {$0.id == id}) {
             Form {
                 Section("Dźwięk") {
+                    if let gaps = c.recordingGaps, gaps > 0 { Label("Przerwy mikrofonu: \(gaps). Brakującego dźwięku nie można odzyskać.", systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                     Button(s.playing == id ? "Zatrzymaj odsłuch" : "Odsłuchaj") { s.play(c) }.disabled(s.recording || s.busy)
                     ShareLink(item: s.url(c)) { Label("Eksportuj nagranie", systemImage: "square.and.arrow.up") }
                     Button(c.transcriptProgress?.finished == true ? "Transkrypcja gotowa" : c.transcriptProgress == nil ? "Transkrybuj (\(s.engine.label))" : "Wznów transkrypcję") {
@@ -433,6 +530,7 @@ struct SettingsView: View {
     @EnvironmentObject var s: JaraStore
     var body: some View {
         Form {
+            Section("Organizacja") { NavigationLink("Moje notatki") { NotesView() }; NavigationLink("Plan spotkań") { PlannedMeetingsView() } }
             Section("Rozpoznawanie mowy") {
                 Picker("Silnik", selection: $s.engine) {
                     Text(SpeechEngine.apple.label).tag(SpeechEngine.apple)
@@ -443,7 +541,7 @@ struct SettingsView: View {
             }
             Section("Głos JARY") { Toggle("Odpowiedzi głosowe", isOn: $s.spokenReplies); Button("Posłuchaj głosu") { s.speak("Cześć, jestem Jara. Mogę odczytać Twoje zadania.") }.disabled(s.recording || s.busy) }
             Section("Inteligencja JARY") { NavigationLink { ChatGPTSettingsView() } label: { Label("Połącz ChatGPT (eksperyment)", systemImage: "link") }; NavigationLink { JaraChatView() } label: { Label("Porozmawiaj z Jarą", systemImage: "bubble.left.and.bubble.right") } }
-            Section("JARA Native 0.6.2") { Text("Nagrania i dane lokalne. Analiza ChatGPT jest opcjonalna. Polecenia głosowe nadal korzystają z lokalnych reguł. Nagrywaj za wiedzą rozmówców i przesyłaj tylko dane, do których masz uprawnienia.") }
+            Section("JARA Native 0.6.5") { Text("Nagrania i dane lokalne. Analiza ChatGPT jest opcjonalna. Polecenia głosowe nadal korzystają z lokalnych reguł. Nagrywaj za wiedzą rozmówców i przesyłaj tylko dane, do których masz uprawnienia.") }
         }.navigationTitle("Więcej")
     }
 }

@@ -64,11 +64,11 @@ enum TaskListLogic {
         let dateFormatter = DateFormatter(); dateFormatter.locale = Locale(identifier: "pl_PL"); dateFormatter.calendar = calendar; dateFormatter.timeZone = calendar.timeZone; dateFormatter.dateFormat = "dd.MM.yyyy yyyy-MM-dd HH:mm"
         let filtered = tasks.enumerated().filter { _, t in
             if filters.status == .open && t.done || filters.status == .done && !t.done { return false }
-            if let p = filters.priority, p != t.effectivePriority { return false }
+            if let p = filters.priority, p != t.urgency(now: now, calendar: calendar) { return false }
             let origin = t.source ?? (linked[t.id] == nil ? .unknown : .meeting)
             if let s = filters.source, s != origin { return false }
             if !dateMatches(t, filters.due, now: now, calendar: calendar) { return false }
-            let fields = [t.title, t.effectivePriority.label, origin.label, t.done ? "Wykonane" : "Otwarte", t.due.map { dateFormatter.string(from: $0) } ?? "Bez terminu"] + (linked[t.id] ?? []) + (t.photoOrigin.map { [$0.text, $0.context, $0.evidence] } ?? [])
+            let fields = [t.title, t.urgency(now: now, calendar: calendar).label, origin.label, t.done ? "Wykonane" : "Otwarte", t.due.map { dateFormatter.string(from: $0) } ?? "Bez terminu"] + (linked[t.id] ?? []) + (t.photoOrigin.map { [$0.text, $0.context, $0.evidence] } ?? [])
             let text = TaskParser.fold(fields.joined(separator: " "))
             return words.allSatisfy { text.contains($0) }
         }
@@ -76,7 +76,11 @@ enum TaskListLogic {
             let x = a.element, y = b.element
             switch sort {
             case .priority, .priorityLow:
-                if x.effectivePriority != y.effectivePriority { return sort == .priority ? x.effectivePriority.rank > y.effectivePriority.rank : x.effectivePriority.rank < y.effectivePriority.rank }
+                let xr = x.urgencyRank(now: now, calendar: calendar), yr = y.urgencyRank(now: now, calendar: calendar)
+                if xr != yr { return sort == .priority ? xr > yr : xr < yr }
+                let xs = x.deadline(calendar: calendar)?.addingTimeInterval(-3600 * (x.leadHours ?? 0)) ?? .distantFuture
+                let ys = y.deadline(calendar: calendar)?.addingTimeInterval(-3600 * (y.leadHours ?? 0)) ?? .distantFuture
+                if xs != ys { return xs < ys }
                 if x.due != y.due { return (x.due ?? .distantFuture) < (y.due ?? .distantFuture) }
             case .due, .dueLate:
                 if x.due != y.due {

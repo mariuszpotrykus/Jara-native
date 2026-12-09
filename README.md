@@ -1,3 +1,27 @@
+# JARA AI Native 0.6.3 — kalendarz, czat i zakończone zadania
+
+Aktualizacja pełna na bazie 0.6.2. Zachowany identyfikator aplikacji, konfiguracja macos-15-intel, nagrywanie, transkrypcja i integracja ChatGPT.
+
+## Nowości
+- Zadania → Kalendarz: miesiąc z poniedziałkiem jako pierwszym dniem tygodnia, liczba zadań i kolor najwyższego priorytetu, wybór dnia, edycja i dodawanie zadania z wybraną datą, sekcja bez terminu, filtry statusu i priorytetu oraz wyszukiwarka. Kalendarz jest wewnętrzny, nie synchronizuje się z Apple Calendar.
+- Zadania: szybki wybór Otwarte / Wykonane / Wszystkie, domyślnie ukryte wykonane; można je ponownie otworzyć. Usunięcie pojedynczego zadania lub wszystkich wykonanych wymaga potwierdzenia. Usuwane są również przypomnienia i nieużywane zdjęcia źródłowe. Opisy spotkań pozostają. Usunięcie zadania jest trwałe, a nowa analiza może ponownie je zaproponować.
+- Czat: dymki po obu stronach, pole wiadomości na dole, przewijanie, odczyt głosowy odpowiedzi, historia lokalna, opcje kontekstu, komunikaty błędów i przywracanie pytania do edycji. Skrót z ekranu Słuchaj i dotychczasowe wejście Więcej → Porozmawiaj z Jarą. Do modelu wysyłane jest do 12 poprzednich wiadomości (maks. 6000 znaków każda); kontekst zadań i spotkań jest opcjonalny. Poprzednie wiadomości mogą zawierać wcześniej udostępnione dane. Wyczyść historię, aby nie przekazywać ich w następnych pytaniach. Historia nie jest historią aplikacji ChatGPT. Brak automatycznej zmiany zadań przez czat.
+
+## Aktualizacja
+1. GitHub Desktop: Fetch origin, Pull origin przed kopiowaniem.
+2. Skopiuj wszystkie pliki wraz z .github do istniejącego repozytorium Jara-native.
+3. Commit i Push origin; Actions → najnowsza kompilacja → Artifacts → IPA.
+4. Zainstaluj przez Sideloadly z tym samym kontem i identyfikatorem. Nie odinstalowuj starej wersji; wykonaj kopię ważnych danych.
+
+## Testy i ograniczenia
+145 zaliczonych asercji testowych na Linux (14 nowych), kontrola składni Swift. Nie wykonano kompilacji Xcode, testów interfejsu iOS ani rzeczywistej komunikacji z kontem OpenAI. Mechanizm sieciowy 0.6.2 bez zmian; udane logowanie nie potwierdza działania zapytań. W razie błędu skorzystaj z ręcznego eksportu/importu. Model i uprawnienia konta mogą wymagać ponownego pobrania listy modeli.
+
+Test na iPhonie: przejdź do kalendarza, dodaj zadanie na wybrany dzień i zmień jego datę; sprawdź ukrycie/ponowne otwarcie i usuwanie wykonanych zadań na danych próbnych; wyślij dwa nieszkodliwe pytania do czatu, zamknij i uruchom aplikację, sprawdź historię. Ochrona danych: lokalny zapis w istniejącym pliku stanu, nie przesyłaj poufnych treści bez uprawnień.
+
+---
+
+## Dokumentacja wcześniejszych wersji
+
 # JARA AI Native 0.6.2 — obsługa SSE bez Content-Type
 
 Poprawka na bazie kompletnej 0.6.1. Oficjalny DevKit Sign in with ChatGPT dopuszcza prawidłowy strumień SSE bez nagłówka Content-Type: https://github.com/openai/sign-in-with-chatgpt-devkit/blob/main/packages/local/src/responses.ts . Wersja 0.6.1 odrzucała takie odpowiedzi HTTP 200. Teraz brak nagłówka dopuszcza odczyt, ale nadal wymagane są poprawne zdarzenia i response.completed. Jawnie niezgodny typ pozostaje odrzucany. Rozszerzono bezpieczną diagnostykę. Bez zmiany logowania, modelu, identyfikatora aplikacji, danych ani rozliczeń. Brak automatycznej ponownej próby i płatnego fallbacku.
@@ -105,3 +129,11 @@ Zwykłe rozmowy nie uruchamiają już starego parsera zadań. Krótkie polecenia
 - Nie wykonano kompilacji Xcode, testów interfejsu na fizycznym iPhonie ani rzeczywistej wymiany z ChatGPT. Menu udostępniania zależy od aplikacji iOS; kopiowanie/wklejanie jest podstawowym wariantem awaryjnym. Nie testowano jakości analizy rzeczywistych rozmów przez ChatGPT.
 - Zachowano WhisperKit 0.9.0 i maszynę `macos-15-intel`. Jeśli pełna kompilacja nie przejdzie przez WhisperKit, istnieje dotychczasowy wariant awaryjny Actions → Zbuduj JARA IPA → Run workflow → apple_only = true. Wariant ten ma wyłącznie Apple Speech, ale zachowuje moduł spotkań.
 - Nie ma synchronizacji OneDrive ani automatycznego importu odpowiedzi z ChatGPT. Nie jest też możliwa analiza bez internetu w ChatGPT. Nie jest wymagana osobna subskrypcja API, jednak limity konta ChatGPT obowiązują.
+
+## 0.6.4 — notatki osobiste
+Notatki lokalne w Więcej, powiązania z zadaniami i planowanymi spotkaniami, historia zadania, agenda z oznaczaniem omówionych tematów, wyszukiwanie, przypinanie i archiwum. Globalne szybkie dodawanie na głównych ekranach. Plan spotkań widoczny w kalendarzu. Opcjonalny kontekst notatek w czacie. Dyktowanie przez klawiaturę iOS. Brak automatycznej diaryzacji, analizy zdjęć jako notatek, przypomnień spotkań i automatycznego porównania agendy z transkrypcją. Testy logiki i parsowanie Swift wykonane na Linux; kompilacja iOS wymaga GitHub Actions.
+
+## 0.6.5 — ciągłość nagrywania i lead time
+- Sesja logiczna pozostaje otwarta do ręcznego zakończenia. Przerwania audio zamykają bieżący fragment, nie spotkanie. Wznowienie po końcu przerwania, zmianie trasy audio, resecie usług lub powrocie aplikacji; kontrola co 2 sekundy, gdy iOS pozwala wykonywać kod. Po zakończeniu fragmenty są łączone; przy błędzie pozostają osobno. Po awarii istniejący mechanizm indeksuje zachowane pliki M4A. Nie gwarantuje odzyskania niezakończonego pliku ani wznowienia po wymuszonym zamknięciu aplikacji. Brakujący dźwięk podczas odebrania mikrofonu nie jest odtwarzany.
+- Lead time w godzinach zegarowych (0–720), bez kalendarza dni roboczych. Priorytet bazowy jest dolną granicą; automatyczna pilność zależy od terminu minus lead time. Krytyczne i zaległe są na szczycie sortowania; filtr Pilny obejmuje również te stany. Termin bez godziny oznacza koniec dnia. Odświeżanie co 30 sekund podczas działania aplikacji.
+- Testy: 155 kontroli logiki i parsowanie Swift; kompilacja Xcode i testy mikrofonu na iOS niewykonane. Testować blokadę, powiadomienia, rozmowę telefoniczną, zmianę Bluetooth, wielokrotne przerwania, ręczne zakończenie podczas przerwy, eksport i transkrypcję po wznowieniu.
