@@ -1,6 +1,6 @@
-# JARA AI Native 0.6.3 — kalendarz, czat i zakończone zadania
+# JARA AI Native 0.6.5 — ciągłość nagrywania i lead time
 
-Aktualizacja pełna na bazie 0.6.2. Zachowany identyfikator aplikacji, konfiguracja macos-15-intel, nagrywanie, transkrypcja i integracja ChatGPT.
+Aktualizacja pełna na bazie 0.6.2. Zachowany identyfikator aplikacji, konfiguracja macos-15, nagrywanie, transkrypcja i integracja ChatGPT.
 
 ## Nowości
 - Zadania → Kalendarz: miesiąc z poniedziałkiem jako pierwszym dniem tygodnia, liczba zadań i kolor najwyższego priorytetu, wybór dnia, edycja i dodawanie zadania z wybraną datą, sekcja bez terminu, filtry statusu i priorytetu oraz wyszukiwarka. Kalendarz jest wewnętrzny, nie synchronizuje się z Apple Calendar.
@@ -45,7 +45,7 @@ Aktualizacja pełna na bazie 0.6. Zachowuje identyfikator aplikacji, format dany
 
 # JARA AI Native 0.6 — eksperymentalne Sign in with ChatGPT
 
-Kompletna aktualizacja na bazie 0.5. Identyfikator aplikacji i format bazy danych bez zmian. Nie odinstalowuj starej wersji; zachowaj kopię ważnych danych. Kompilacja przez GitHub Actions (macos-15-intel); IPA instaluj tym samym kontem i ustawieniami w Sideloadly.
+Kompletna aktualizacja na bazie 0.5. Identyfikator aplikacji i format bazy danych bez zmian. Nie odinstalowuj starej wersji; zachowaj kopię ważnych danych. Kompilacja przez GitHub Actions (macos-15); IPA instaluj tym samym kontem i ustawieniami w Sideloadly.
 
 ## Pierwszy test (bez danych firmowych)
 1. Więcej → Połącz ChatGPT (eksperyment). Przed logowaniem sprawdź ustawienia użycia planu i kredytów w ChatGPT; aplikacja nie może samodzielnie zagwarantować, że serwer nie zużyje posiadanych kredytów. Nie kupuje kredytów i nie ma płatnego klucza API ani płatnego fallbacku.
@@ -127,7 +127,7 @@ Zwykłe rozmowy nie uruchamiają już starego parsera zadań. Krótkie polecenia
 ## Weryfikacja i ograniczenia
 - 74 testy Swift wykonane w Linux (48 z 0.4, 26 nowych), w tym import JSON, walidacja terminów, powiązanie z istniejącym zadaniem, odrzucenie pojedynczego słowa, cytaty, zapis/odczyt, ponowny import, sortowanie, wyszukiwanie i zgodność starszych danych. Wszystkie pliki Swift przeszły kontrolę składni.
 - Nie wykonano kompilacji Xcode, testów interfejsu na fizycznym iPhonie ani rzeczywistej wymiany z ChatGPT. Menu udostępniania zależy od aplikacji iOS; kopiowanie/wklejanie jest podstawowym wariantem awaryjnym. Nie testowano jakości analizy rzeczywistych rozmów przez ChatGPT.
-- Zachowano WhisperKit 0.9.0 i maszynę `macos-15-intel`. Jeśli pełna kompilacja nie przejdzie przez WhisperKit, istnieje dotychczasowy wariant awaryjny Actions → Zbuduj JARA IPA → Run workflow → apple_only = true. Wariant ten ma wyłącznie Apple Speech, ale zachowuje moduł spotkań.
+- Zachowano WhisperKit 0.9.0 i maszynę `macos-15`. Jeśli pełna kompilacja nie przejdzie przez WhisperKit, istnieje dotychczasowy wariant awaryjny Actions → Zbuduj JARA IPA → Run workflow → apple_only = true. Wariant ten ma wyłącznie Apple Speech, ale zachowuje moduł spotkań.
 - Nie ma synchronizacji OneDrive ani automatycznego importu odpowiedzi z ChatGPT. Nie jest też możliwa analiza bez internetu w ChatGPT. Nie jest wymagana osobna subskrypcja API, jednak limity konta ChatGPT obowiązują.
 
 ## 0.6.4 — notatki osobiste
@@ -137,3 +137,12 @@ Notatki lokalne w Więcej, powiązania z zadaniami i planowanymi spotkaniami, hi
 - Sesja logiczna pozostaje otwarta do ręcznego zakończenia. Przerwania audio zamykają bieżący fragment, nie spotkanie. Wznowienie po końcu przerwania, zmianie trasy audio, resecie usług lub powrocie aplikacji; kontrola co 2 sekundy, gdy iOS pozwala wykonywać kod. Po zakończeniu fragmenty są łączone; przy błędzie pozostają osobno. Po awarii istniejący mechanizm indeksuje zachowane pliki M4A. Nie gwarantuje odzyskania niezakończonego pliku ani wznowienia po wymuszonym zamknięciu aplikacji. Brakujący dźwięk podczas odebrania mikrofonu nie jest odtwarzany.
 - Lead time w godzinach zegarowych (0–720), bez kalendarza dni roboczych. Priorytet bazowy jest dolną granicą; automatyczna pilność zależy od terminu minus lead time. Krytyczne i zaległe są na szczycie sortowania; filtr Pilny obejmuje również te stany. Termin bez godziny oznacza koniec dnia. Odświeżanie co 30 sekund podczas działania aplikacji.
 - Testy: 155 kontroli logiki i parsowanie Swift; kompilacja Xcode i testy mikrofonu na iOS niewykonane. Testować blokadę, powiadomienia, rozmowę telefoniczną, zmianę Bluetooth, wielokrotne przerwania, ręczne zakończenie podczas przerwy, eksport i transkrypcję po wznowieniu.
+
+### Korekta workflow 0.6.5
+Poprawiono nazwę IPA i dodano logi diagnostyczne GitHub Actions (JARA-build-diagnostics). Kod aplikacji bez zmian.
+
+
+## 0.6.5 FIX ARM64
+- GitHub Actions: `macos-15` (Apple Silicon) zamiast `macos-15-intel`.
+- Zachowano logi diagnostyczne i dodano informacje o srodowisku.
+- Kod aplikacji i numer wersji pozostaja bez zmian.

@@ -12,10 +12,14 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+      - name: Informacje o srodowisku ARM64
+        run: |
+          mkdir -p diagnostics
+          { uname -m; sw_vers; xcodebuild -version; swift --version; } 2>&1 | tee diagnostics/environment.log
       - name: Testy rozpoznawania zadan
         run: |
           set -o pipefail
