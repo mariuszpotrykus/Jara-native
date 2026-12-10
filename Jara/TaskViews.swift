@@ -72,7 +72,7 @@ struct TasksView: View {
                                     Label(t.urgencyLabel(now: s.priorityClock), systemImage: "flag.fill").foregroundStyle(t.urgency(now: s.priorityClock).color)
                                     Text(TaskListLogic.source(t, meetings: meetings).label).foregroundStyle(.secondary)
                                 }.font(.caption)
-                                if let end = t.deadline(), !t.done { Text("Pozostało: \(max(0, Int(end.timeIntervalSince(s.priorityClock)/3600))) godz. · Lead time: \(Int(t.leadHours ?? 0)) godz.").font(.caption).foregroundStyle(.secondary) }
+                                if let end = t.deadline(), !t.done { Text(TaskListLogic.remainingLabel(until: end, now: s.priorityClock)).font(.caption).foregroundStyle(.secondary) }
                                 if let due = t.due {
                                     let late = TaskListLogic.overdue(t, now: Date(), calendar: .current)
                                     Label((late ? "Zaległe · " : "") + due.formatted(date: .abbreviated, time: t.dateOnly == true ? .omitted : .shortened), systemImage: "calendar").font(.caption).foregroundStyle(late ? Color.orange : Color.secondary)
@@ -155,7 +155,7 @@ struct TaskEditorView: View {
     let task: Todo?
     @State private var title: String
     @State private var priority: TaskPriority
-    @State private var leadHours: Double
+    @State private var leadText: String
     @State private var mode: DueMode
     @State private var due: Date
     @State private var done: Bool
@@ -165,11 +165,16 @@ struct TaskEditorView: View {
         self.task = task
         _title = State(initialValue: task?.title ?? "")
         _priority = State(initialValue: task?.basePriority ?? .normal)
-        _leadHours = State(initialValue: task?.leadHours ?? 0)
+        _leadText = State(initialValue: task?.leadHours.map { String(format: "%g", $0) } ?? "")
         _mode = State(initialValue: task == nil && suggestedDay != nil ? .day : (task?.due == nil ? .none : (task?.dateOnly == true ? .day : .timed)))
-        _due = State(initialValue: task?.due ?? suggestedDay ?? Date().addingTimeInterval(3600))
+        _due = State(initialValue: task?.due ?? suggestedDay.map { TaskListLogic.combine(day: $0, time: Date().addingTimeInterval(3600)) } ?? Date().addingTimeInterval(3600))
         _done = State(initialValue: task?.done ?? false)
     }
+    private var leadValue: Double? {
+        let text = leadText.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
+        return text.isEmpty ? 0 : Double(text)
+    }
+    private var leadValid: Bool { guard let value = leadValue else { return false }; return value.isFinite && (0...720).contains(value) }
     var body: some View {
         NavigationStack {
             Form {
@@ -180,14 +185,37 @@ struct TaskEditorView: View {
                 }
                 if let origin = task?.photoOrigin { Section("Źródło zadania") { NavigationLink { PhotoOriginView(origin: origin).environmentObject(s) } label: { Label(origin.files.isEmpty ? "Otwórz tekst" : "Otwórz zdjęcia i tekst", systemImage: "photo.on.rectangle") } } }
                 if let task { Section("Aktualizacje") { NavigationLink("Historia i notatki") { NotesView(taskID: task.id) } } }
-                Section("Termin") {
-                    Stepper("Lead time: \(leadHours, specifier: "%.0f") godz.", value: $leadHours, in: 0...720, step: 1)
-                    Text("Czas potrzebny na realizację. Priorytet rośnie, gdy maleje zapas czasu.").font(.caption).foregroundStyle(.secondary)
+                Section("Termin realizacji") {
                     Picker("Rodzaj terminu", selection: $mode) { ForEach(DueMode.allCases) { Text($0.rawValue).tag($0) } }
-                    if mode != .none { DatePicker("Termin", selection: $due, displayedComponents: mode == .day ? [.date] : [.date, .hourAndMinute]) }
-                    if mode == .day { Text("Dzień bez godziny nie ustawia powiadomienia.").font(.caption).foregroundStyle(.secondary) }
+                    if mode != .none {
+                        DatePicker("Wybierz dzień", selection: Binding(get: { due }, set: { due = TaskListLogic.combine(day: $0, time: due) }), displayedComponents: .date)
+                            .datePickerStyle(.graphical)
+                        if mode == .timed {
+                            DatePicker("Do godziny", selection: Binding(get: { due }, set: { due = TaskListLogic.combine(day: due, time: $0) }), displayedComponents: .hourAndMinute)
+                                .datePickerStyle(.compact)
+                        }
+                        Text(due.formatted(date: .complete, time: mode == .timed ? .shortened : .omitted)).font(.subheadline.bold())
+                        Text(TaskListLogic.remainingLabel(until: mode == .day ? (Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: due)) ?? due) : due, now: s.priorityClock)).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if mode == .day { Text("Dzień bez godziny oznacza koniec dnia i nie ustawia powiadomienia.").font(.caption).foregroundStyle(.secondary) }
                     if mode == .timed && due <= Date() { Text("Termin minął — przypomnienie nie zostanie ustawione.").font(.caption).foregroundStyle(.orange) }
                 }
+                Section("Czas potrzebny na wykonanie (opcjonalnie)") {
+                    HStack {
+                        TextField("np. 72", text: $leadText).keyboardType(.decimalPad)
+                        Text("godz.").foregroundStyle(.secondary)
+                    }
+                    HStack {
+                        ForEach([1, 3, 7], id: \.self) { days in
+                            Button("\(days) d.") { leadText = String(days * 24) }.buttonStyle(.bordered)
+                        }
+                        Spacer()
+                        Button("Wyczyść") { leadText = "" }.buttonStyle(.borderless)
+                    }
+                    Text("Nie musisz tego wpisywać. JARA sama wylicza pozostały czas z terminu. Ta wartość pozwala dodatkowo podnieść priorytet, gdy brakuje czasu na wykonanie.").font(.caption).foregroundStyle(.secondary)
+                    if !leadValid { Text("Wpisz liczbę godzin od 0 do 720.").font(.caption).foregroundStyle(.red) }
+                }
+
             }.disabled(saving).navigationTitle(task == nil ? "Nowe zadanie" : "Edytuj zadanie")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() }.disabled(saving) }
@@ -196,13 +224,14 @@ struct TaskEditorView: View {
                     Task { @MainActor in
                         defer { saving = false }
                         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let date: Date? = mode == .none ? nil : (mode == .day ? Calendar.current.startOfDay(for: due) : due)
+                        let date: Date? = mode == .none ? nil : (mode == .day ? Calendar.current.startOfDay(for: due) : TaskListLogic.combine(day: due, time: due))
+                        let leadHours = leadValue ?? 0
                         if var edited = task {
                             edited.title = name; edited.priority = priority; edited.due = date; edited.dateOnly = mode == .day; edited.done = done; edited.leadHours = leadHours > 0 ? leadHours : nil
                             if await s.updateTask(edited) { dismiss() }
                         } else if await s.addTask(name, due: date, dateOnly: mode == .day, priority: priority, leadHours: leadHours > 0 ? leadHours : nil) != nil { dismiss() }
                     }
-                }.disabled(saving || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+                }.disabled(saving || !leadValid || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
             }
         }.interactiveDismissDisabled(saving)
     }

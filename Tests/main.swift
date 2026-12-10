@@ -292,3 +292,15 @@ test("lead: persistence", leadRound.leadHours == 120)
 test("lead: legacy migration", legacy.tasks[0].leadHours == nil)
 let gapRound = try JSONDecoder().decode(Conversation.self, from: JSONEncoder().encode(Conversation(file: "test.m4a", recordingGaps: 2)))
 test("recording: gap metadata persistence", gapRound.recordingGaps == 2)
+
+var editorCalendar = Calendar(identifier: .gregorian)
+editorCalendar.timeZone = TimeZone(identifier: "Europe/Warsaw")!
+let editorDay = editorCalendar.date(from: DateComponents(year: 2026, month: 12, day: 18))!
+let editorTime = editorCalendar.date(from: DateComponents(year: 2026, month: 12, day: 10, hour: 14, minute: 30, second: 42))!
+let editorDue = TaskListLogic.combine(day: editorDay, time: editorTime, calendar: editorCalendar)
+let editorParts = editorCalendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: editorDue)
+test("calendar editor: selected day and time combined", editorParts.year == 2026 && editorParts.month == 12 && editorParts.day == 18 && editorParts.hour == 14 && editorParts.minute == 30 && editorParts.second == 0)
+test("calendar editor: remaining days and hours", TaskListLogic.remainingLabel(until: leadBase.addingTimeInterval(3*86400+4*3600), now: leadBase) == "Pozostało: 3 d. 4 godz.")
+test("calendar editor: remaining hours and minutes", TaskListLogic.remainingLabel(until: leadBase.addingTimeInterval(2*3600+15*60), now: leadBase) == "Pozostało: 2 godz. 15 min")
+test("calendar editor: less than minute", TaskListLogic.remainingLabel(until: leadBase.addingTimeInterval(30), now: leadBase) == "Pozostało mniej niż 1 min")
+test("calendar editor: overdue", TaskListLogic.remainingLabel(until: leadBase, now: leadBase) == "Termin minął")

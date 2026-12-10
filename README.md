@@ -1,4 +1,4 @@
-# JARA AI Native 0.6.5 — ciągłość nagrywania i lead time
+# JARA AI Native 0.6.6 — wybór terminu w kalendarzu
 
 Aktualizacja pełna na bazie 0.6.2. Zachowany identyfikator aplikacji, konfiguracja macos-15, nagrywanie, transkrypcja i integracja ChatGPT.
 
@@ -146,3 +146,8 @@ Poprawiono nazwę IPA i dodano logi diagnostyczne GitHub Actions (JARA-build-dia
 - GitHub Actions: `macos-15` (Apple Silicon) zamiast `macos-15-intel`.
 - Zachowano logi diagnostyczne i dodano informacje o srodowisku.
 - Kod aplikacji i numer wersji pozostaja bez zmian.
+
+## 0.6.6 — wygodny termin zadania
+- W edytorze: kalendarz graficzny, osobne pole godziny, podgląd pozostałego czasu w dniach/godzinach/minutach. Nadal można zachować zadanie bez terminu albo z terminem całodniowym.
+- Opcjonalny czas wykonania: wpisanie godzin bez klikania steppera, skróty 1/3/7 dni. Dotychczasowy format danych i algorytm priorytetów zachowane.
+- Baza 0.6.5 FIX ARM64; środowisko macos-15 i diagnostyka bez zmian.

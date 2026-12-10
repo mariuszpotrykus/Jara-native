@@ -31,6 +31,22 @@ struct TaskFilters: Equatable {
     var count: Int { (status == .all ? 0 : 1) + (due == .all ? 0 : 1) + (priority == nil ? 0 : 1) + (source == nil ? 0 : 1) }
 }
 enum TaskListLogic {
+    // Keep the selected calendar day independent of the time picker.
+    static func combine(day: Date, time: Date, calendar: Calendar = .current) -> Date {
+        let parts = calendar.dateComponents([.hour, .minute], from: time)
+        return calendar.date(bySettingHour: parts.hour ?? 0, minute: parts.minute ?? 0, second: 0,
+                             of: day, matchingPolicy: .nextTime, repeatedTimePolicy: .first) ?? day
+    }
+    static func remainingLabel(until end: Date, now: Date) -> String {
+        let minutes = Int(max(0, end.timeIntervalSince(now)) / 60)
+        if end <= now { return "Termin minął" }
+        if minutes == 0 { return "Pozostało mniej niż 1 min" }
+        let days = minutes / 1440, hours = (minutes % 1440) / 60, mins = minutes % 60
+        if days > 0 { return "Pozostało: \(days) d. \(hours) godz." }
+        if hours > 0 { return "Pozostało: \(hours) godz. \(mins) min" }
+        return "Pozostało: \(mins) min"
+    }
+
     static func overdue(_ task: Todo, now: Date, calendar: Calendar) -> Bool {
         guard !task.done, let due = task.due else { return false }
         return task.dateOnly == true ? calendar.startOfDay(for: due) < calendar.startOfDay(for: now) : due < now
