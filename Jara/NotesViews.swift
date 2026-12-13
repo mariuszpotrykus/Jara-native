@@ -67,11 +67,15 @@ struct NoteEditor: View {
                     Text("Brak").tag(nil as UUID?)
                     ForEach(s.data.plannedMeetings ?? []) { Text($0.title).tag(Optional($0.id)) }
                 }
+                Picker("Projekt", selection: $note.projectID) {
+                    Text("Bez projektu").tag(nil as UUID?)
+                    ForEach((s.data.projects ?? []).filter { !$0.archived || $0.id == note.projectID }) { Text($0.title).tag(Optional($0.id)) }
+                }
                 Toggle("Przypnij", isOn: $note.pinned)
                 Toggle("Archiwizuj", isOn: $note.archived)
                 Button("Utwórz zadanie z notatki") { converting = true; Task { @MainActor in
                     defer { converting = false }
-                    if let id = await s.addTask(note.title.isEmpty ? note.text : note.title, due: nil) { note.taskID = id; s.putNote(note); dismiss() }
+                    if let id = await s.addTask(note.title.isEmpty ? note.text : note.title, due: nil, projectID: note.projectID) { note.taskID = id; s.putNote(note); dismiss() }
                 } }.disabled(converting || note.taskID != nil || empty)
                 Button("Usuń notatkę", role: .destructive) { deleting = true }
             }.navigationTitle("Notatka").toolbar {
@@ -100,7 +104,12 @@ struct PlannedMeetingEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State var meeting: PlannedMeeting
     var body: some View {
-        NavigationStack { Form { TextField("Nazwa spotkania", text: $meeting.title); DatePicker("Termin", selection: $meeting.date) }.navigationTitle("Plan spotkania").toolbar {
+        NavigationStack { Form { TextField("Nazwa spotkania", text: $meeting.title); DatePicker("Termin", selection: $meeting.date)
+            Picker("Projekt", selection: $meeting.projectID) {
+                Text("Bez projektu").tag(nil as UUID?)
+                ForEach((s.data.projects ?? []).filter { !$0.archived || $0.id == meeting.projectID }) { Text($0.title).tag(Optional($0.id)) }
+            }
+        }.navigationTitle("Plan spotkania").toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Anuluj") { dismiss() } }
             ToolbarItem(placement: .confirmationAction) { Button("Zapisz") { var items = s.data.plannedMeetings ?? []; items.removeAll { $0.id == meeting.id }; items.append(meeting); s.data.plannedMeetings = items; s.save(); dismiss() }.disabled(meeting.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
         } }
@@ -108,12 +117,13 @@ struct PlannedMeetingEditor: View {
 }
 struct QuickAddModifier: ViewModifier {
     @State private var menu = false
+    @State private var voice = false
     @State private var note: PersonalNote?
     @State private var task = false
     @State private var meeting: PlannedMeeting?
     func body(content: Content) -> some View {
         content.toolbar { ToolbarItem(placement: .topBarTrailing) { Button { menu = true } label: { Image(systemName: "plus.circle") } } }
-            .confirmationDialog("Dodaj", isPresented: $menu) { Button("Notatka / aktualizacja zadania") { note = PersonalNote() }; Button("Zadanie") { task = true }; Button("Plan spotkania") { meeting = PlannedMeeting() } }
-            .sheet(item: $note) { NoteEditor(note: $0) }.sheet(isPresented: $task) { TaskEditorView(task: nil) }.sheet(item: $meeting) { PlannedMeetingEditor(meeting: $0) }
+            .confirmationDialog("Dodaj", isPresented: $menu) { Button("Notatka / aktualizacja zadania") { note = PersonalNote() }; Button("Notatka głosowa") { voice = true }; Button("Zadanie") { task = true }; Button("Plan spotkania") { meeting = PlannedMeeting() } }
+            .sheet(item: $note) { NoteEditor(note: $0) }.sheet(isPresented: $voice) { QuickVoiceNoteView() }.sheet(isPresented: $task) { TaskEditorView(task: nil) }.sheet(item: $meeting) { PlannedMeetingEditor(meeting: $0) }
     }
 }

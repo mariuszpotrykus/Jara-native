@@ -2,6 +2,19 @@ name: Zbuduj JARA IPA
 on:
   workflow_dispatch:
     inputs:
+      runner:
+        description: "Maszyna macOS do kompilacji"
+        type: choice
+        default: macos-26-intel
+        options:
+          - macos-26-intel
+          - macos-26
+          - macos-15-intel
+          - macos-15
+      include_widget:
+        description: "Eksperymentalna kompilacja z widzetem (Sideloadly moze go nie obsluzyc)"
+        type: boolean
+        default: false
       apple_only:
         description: "Awaryjna kompilacja bez WhisperKit"
         type: boolean
@@ -12,11 +25,11 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: macos-15
+    runs-on: ${{ inputs.runner || 'macos-26-intel' }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: Informacje o srodowisku ARM64
+      - name: Informacje o srodowisku macOS
         run: |
           mkdir -p diagnostics
           { uname -m; sw_vers; xcodebuild -version; swift --version; } 2>&1 | tee diagnostics/environment.log
@@ -24,14 +37,17 @@ jobs:
         run: |
           set -o pipefail
           mkdir -p diagnostics
-          swiftc Jara/TaskParser.swift Jara/TaskListLogic.swift Jara/TranscriptionState.swift Jara/StoredModels.swift Jara/MeetingAnalysis.swift Jara/PhotoTaskLogic.swift Jara/ChatGPTProtocol.swift Jara/WorkspaceLogic.swift Tests/main.swift -o /tmp/jara-tests 2>&1 | tee diagnostics/swift-tests-build.log
+          swiftc Jara/TaskParser.swift Jara/TaskListLogic.swift Jara/TranscriptionState.swift Jara/StoredModels.swift Jara/MeetingAnalysis.swift Jara/PhotoTaskLogic.swift Jara/ChatGPTProtocol.swift Jara/WorkspaceLogic.swift Jara/RecoveryLogic.swift Jara/BackupArchive.swift Jara/CommandCenterLogic.swift Jara/IntelligentMeetingLogic.swift Jara/MemoryLogic.swift Jara/AssistantLogic.swift Jara/ConvenienceLogic.swift Jara/BackupRestore.swift Jara/ActiveAssistantLogic.swift Jara/ProjectManagementLogic.swift Tests/main.swift -o /tmp/jara-tests 2>&1 | tee diagnostics/swift-tests-build.log
           /tmp/jara-tests 2>&1 | tee diagnostics/swift-tests.log
       - name: Przygotuj projekt
         run: |
           set -o pipefail
           brew list xcodegen >/dev/null 2>&1 || brew install xcodegen
           if [ "${{ inputs.apple_only }}" = "true" ]; then
-            ruby -ryaml -e 'p="project.yml"; d=YAML.load_file(p); d.delete("packages"); d["targets"]["Jara"].delete("dependencies"); File.write(p,YAML.dump(d))'
+            ruby -ryaml -e 'p="project.yml"; d=YAML.load_file(p); d.delete("packages"); d["targets"]["Jara"]["dependencies"].reject! {|x| x.key?("package")}; File.write(p,YAML.dump(d))'
+          fi
+          if [ "${{ inputs.include_widget }}" != "true" ]; then
+            ruby -ryaml -e 'p="project.yml"; d=YAML.load_file(p); d["targets"].delete("JaraWidget"); d["targets"]["Jara"]["dependencies"].reject! {|x| x["target"] == "JaraWidget"}; File.write(p,YAML.dump(d))'
           fi
           xcodegen generate 2>&1 | tee diagnostics/xcodegen.log
       - name: Kompilacja iOS
@@ -42,12 +58,12 @@ jobs:
         run: |
           mkdir -p Payload
           cp -R build/Build/Products/Release-iphoneos/Jara.app Payload/
-          /usr/bin/ditto -c -k --keepParent Payload JARA-Native-0.6.6.ipa
-          unzip -l JARA-Native-0.6.6.ipa
+          /usr/bin/ditto -c -k --keepParent Payload JARA-Native-1.3.0.ipa
+          unzip -l JARA-Native-1.3.0.ipa
       - uses: actions/upload-artifact@v4
         with:
-          name: JARA-Native-0.6.6${{ inputs.apple_only && '-Apple-only' || '' }}
-          path: JARA-Native-0.6.6.ipa
+          name: JARA-Native-1.3.0${{ inputs.apple_only && '-Apple-only' || '' }}${{ inputs.include_widget && '-Widget' || '' }}
+          path: JARA-Native-1.3.0.ipa
           if-no-files-found: error
       - name: Zapisz logi diagnostyczne
         if: always()

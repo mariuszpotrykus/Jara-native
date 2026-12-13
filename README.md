@@ -1,3 +1,113 @@
+# JARA 1.3.0 – Zarządzanie projektami
+
+Baza: pełna wersja 1.2.0. Identyfikator aplikacji bez zmian, build 21. Bez nowych kont i zależności.
+
+- W projekcie: Kanban (Do zrobienia, W toku, Oczekuję, Zablokowane, Wykonane), przeciąganie i menu przenoszenia; blokady wynikają z zależności, a nie z ręcznie ustawianego statusu.
+- W edytorze zapisanego zadania: „Checklisty, zależności i czas pracy”. Dodawanie, odhaczanie i usuwanie kroków. Checklista nie jest obowiązkową bramką zakończenia.
+- Zależności między istniejącymi zadaniami, także z różnych projektów. Odrzucanie cykli. Usunięty poprzednik pozostaje blokadą aż do usunięcia zależności. Nie można zakończyć otwartego zablokowanego zadania. Ponowne otwarcie poprzednika blokuje otwarte zadania zależne, bez ponownego otwierania wykonanych.
+- Licznik czasu: jeden aktywny naraz, zapis sesji, zatrzymanie po zakończeniu, oczekiwaniu lub blokadzie. Czas zegarowy obejmuje zamknięcie aplikacji. Brak ręcznej edycji sesji; usunięcie zadania usuwa jego historię czasu.
+- Gantt: planowany start lub termin minus lead time; bez obu przyjęcie 30 minut przed terminem. Zadania bez terminu osobno. Bez automatycznego przesuwania harmonogramu.
+- Raport projektu: ukończone, zaległe, czas pracy, blokady, następne działania według pilności. Plan dnia nie planuje zablokowanych obowiązków.
+- Nowe wystąpienie zadania cyklicznego dziedziczy tekst checklisty, lecz nie odhaczenia, sesje ani zależności poprzedniego wystąpienia.
+
+Weryfikacja: 377/377 lokalnych kontroli logiki (28 nowych), parsowanie Swift, YAML, integralność ZIP. Brak Xcode w środowisku testowym; nie zweryfikowano kompilacji, interfejsu SwiftUI, drag & drop ani działania na iPhonie. Nie zmieniano integracji ChatGPT. Instalacja nadal przez GitHub Actions i Sideloadly; nie odinstalowuj poprzedniej aplikacji przed wykonaniem kopii.
+
+---
+
+# JARA AI Native 1.2.0 — Aktywna asystentka
+
+Pełna paczka źródłowa z 1.1.0, build 20, identyfikator `pl.jara.personal.native` bez zmian. iOS 17+. Bez nowych kont, usług, modeli i zależności.
+
+## Nowości
+- Centrum dowodzenia → Aktywna asystentka. Widok zagrożonych terminów, zaległych kontroli odpowiedzi, proponowanego planu pracy, zbieżnych godzin oraz przygotowania do najbliższych spotkań. Lokalny odczyt głosowy planu i agendy; bez ChatGPT.
+- Zadania cykliczne: codziennie, pon.–pt., co tydzień, co miesiąc. Wybierz dzień/godzinę i cykl w edytorze zadania. Przy oznaczeniu jako wykonane tworzony jest następny przyszły termin; stare wystąpienie zachowuje datę wykonania. Nie tworzy się zaległych kopii ani duplikatu po ponownym otwarciu starego wystąpienia. Następne wystąpienie zachowuje tytuł, właściciela, projekt, priorytet i lead time, ale nie kopiuje notatek ani statusu oczekiwania. Zakończenie przed terminem nadal przesuwa na następny cykl. W krótkich miesiącach termin jest ostatnim dniem miesiąca, a później wraca do pierwotnego dnia. Zmiana daty może ustalić nowy dzień cyklu. Zatrzymanie cyklu: usuń powtarzanie z bieżącego otwartego wystąpienia. Dni robocze nie wykluczają świąt.
+- Rytm dnia: opcjonalne poranne i popołudniowe lokalne powiadomienia o wybranej godzinie, codziennie lub pon.–pt. Domyślne godziny 08:00 i 15:30; oba przełączniki początkowo wyłączone. Treść powiadomień jest ogólna; raport oblicza się po otwarciu aplikacji. Wymaga zgody iOS; dostarczenie zależy od systemu, trybu skupienia i limitów lokalnych powiadomień. Nie jest to wykonywanie AI w tle.
+- Plan dnia: od 08:00 (lub bieżącej godziny) do ustawionego końca pracy, domyślnie 16:00. Sortowanie wg pilności, zadania oczekujące oddzielnie. Lead time traktowany jako czas bloku; przy braku danych szacunek 30 min. Spotkanie rezerwuje 30 min, ponieważ baza nie przechowuje rzeczywistej długości. Zadania niemieszczące się w planie są osobno. Plan nie zmienia terminów i nie dodaje niczego do kalendarza Apple. Zbieżność wykrywa identyczny zapisany czas przyszłego terminu/spotkania, a nie wszystkie możliwe konflikty.
+- Agenda: lista najbliższych spotkań z liczbą nieomówionych tematów i odczytem przygotowania na podstawie powiązanych danych.
+
+## Testy
+349 kontroli logiki PASS, w tym 30 nowych. Swift na Linux: kompilacja logiki i parsowanie kodu aplikacji i widżetu. Nie wykonano kompilacji Xcode, testów interfejsu na iPhonie, dostarczenia powiadomień, ani połączenia z ChatGPT. Przed aktualizacją zabezpiecz dane; nie odinstalowuj aplikacji. Zobacz KOMPILACJA_CI.md.
+
+---
+
+# JARA AI Native 1.1.0 — Wygoda codzienna i integracja z iPhonem
+
+Pełna paczka źródłowa z 1.0.0. Identyfikator `pl.jara.personal.native` bez zmian, build 19, iOS 17+. Bez nowych kont, usług, modeli i zależności.
+
+## Nowości
+- Centrum dowodzenia → Szybka notatka / Notatka głosowa; także menu +. Nagranie wykorzystuje istniejący mechanizm zapisu i wznawiania. Po ręcznym zakończeniu lokalna transkrypcja wypełnia edytowalną notatkę, którą zatwierdzasz i opcjonalnie łączysz z zadaniem lub planem spotkania. Audio pozostaje w Rozmowach. Po przerwaniu można wznowić transkrypcję i utworzyć notatkę z dowolnej rozmowy. Nie ma stałego nasłuchiwania.
+- Skróty App Intents: otwieranie pulpitu dnia, nowej notatki i notatki głosowej. Nie uruchamiają mikrofonu ani nie zapisują treści bez potwierdzenia. Rozpoznawanie polskich fraz przez Siri zależy od obsługi języka/systemu; skróty można uruchamiać ręcznie w aplikacji Skróty. Wymaga weryfikacji po podpisaniu IPA.
+- Kalendarz Apple: wybór zadania z terminem albo przyszłego spotkania i systemowy edytor EKEventEditViewController. Użytkownik potwierdza zapis, wybiera kalendarz i może zmienić szczegóły. Zadanie dzienne jest całodniowe, termin godzinowy ma domyślną długość 15 minut, spotkanie 30 minut (edytowalne). Jest to eksport pojedynczych wydarzeń, nie synchronizacja; powtórzenie może utworzyć duplikat. Do kalendarza przekazywany jest tytuł oraz termin, nie transkrypcje.
+- Więcej → Face ID / prywatność: opcjonalna blokada interfejsu po przejściu do tła, uwierzytelnienie przy użyciu Face ID lub kodu iPhone'a. Nie zatrzymuje sesji nagrania; niezapisane formularze mogą zostać zamknięte przy blokadzie. Powiadomienia i systemowe kopie danych podlegają ustawieniom iOS. To nie jest dodatkowe szyfrowanie ani gwarancja ochrony podglądu wszystkich ekranów systemowych.
+- Więcej → Bezpieczeństwo danych: import TAR wytworzonego przez JARĘ. Sprawdza nagłówki, długość, zwykłe pliki, nazwy, duplikaty, indeks i obecność mediów. Rozpakowuje do osobnego katalogu; zamiana bazy dopiero po weryfikacji i ręcznym potwierdzeniu. Poprzedni katalog zachowany do oddzielnego eksportu i ręcznego usunięcia. Przy awarii między przeniesieniami przywraca katalog przy uruchomieniu. Import zastępuje bazę, nie scala; wcześniejsze snapshoty indeksu z importowanego archiwum nie są reaktywowane, a nowe tworzą się przy kolejnych zapisach. Kopie z aktywnym dziennikiem nagrania są odrzucane. Wymagane dodatkowe miejsce na rozpakowanie i ewentualny eksport. TAR nie jest szyfrowany; suma kontrolna nagłówka nie weryfikuje zawartości audio ani zdjęć. Weryfikuj przywrócone nagrania na urządzeniu. Nie importuj jedynej kopii rzeczywistych danych bez niezależnej kopii bezpieczeństwa.
+- Opcjonalny widżet WidgetKit (mały i średni): bez App Groups, bez tytułów zadań i innych prywatnych danych. Średni zawiera skróty do dnia, notatek, głosu i zadań. W GitHub Actions wybierz `include_widget` tylko do osobnej próby. Domyślna kompilacja nie zawiera rozszerzenia, aby ograniczyć problemy z Sideloadly; nie potwierdzono możliwości podpisania rozszerzenia na używanym koncie.
+
+## Testy
+319 kontroli logiki PASS (32 nowe). Swift na Linux: logika, parsowanie kodu aplikacji i widżetu. Nie wykonano kompilacji Xcode, testów iOS, autoryzacji kalendarza, Face ID, Siri, widżetu, rzeczywistego importu na iPhonie ani integracji ChatGPT. Testy archiwum nie potwierdzają odtwarzalności plików audio. Najpierw testuj na danych przykładowych: eksport, edycja, import, porównanie i osobny eksport poprzednich danych. Zobacz KOMPILACJA_CI.md.
+
+---
+
+# JARA AI Native 0.9.0 — Pamięć długoterminowa
+
+Pełna paczka źródłowa z 0.8.0. Identyfikator `pl.jara.personal.native`, build 17. Bez nowych kont, modeli i zależności. Dane pozostają w dotychczasowym formacie Stored.
+
+## Nowości
+- Centrum dowodzenia → Pamięć JARY (także Więcej i menu czatu). Wspólna wyszukiwarka lokalna dla zadań, notatek, odbytych spotkań, transkrypcji, planowanych spotkań i projektów. Obejmuje również zachowane zadania wykonane, notatki i projekty archiwalne. Usunięte rekordy nie są odzyskiwane.
+- Wyszukiwanie słów i prostych odmian polskich (bez znaków diakrytycznych, heurystyka prefiksów), filtry typu źródła i osób zapisanych w danych, ranking dopasowania i daty. Maks. 60 wyników. Cała transkrypcja jest przeszukiwana, nie tylko początek; wyświetla się dopasowany fragment. Nie jest to wyszukiwanie semantyczne ani rozpoznawanie tożsamości. Wydajność dużych baz na iPhonie wymaga sprawdzenia.
+- Szczegóły źródła z przejściem do oryginału, powiązania w obu kierunkach z istniejących identyfikatorów oraz wspólnego projektu. Nie wymyśla relacji między osobami i zadaniami. Zapisane analizy spotkań należy traktować jako analizy, nie niezależnie zweryfikowane fakty.
+- Zapytaj Jarę na podstawie źródeł: maks. 12 wyników do wyboru, domyślnie nic nie jest zaznaczone. Po potwierdzeniu do ChatGPT trafia tylko pytanie oraz tytuły, rodzaje, daty i wybrane fragmenty (do 900 znaków na fragment), nie audio ani cała baza. Odpowiedź ma instrukcję odróżniania historycznych decyzji, aktualnych statusów i sprzecznych zapisów; lista [S1], [S2] prowadzi do faktycznie przesłanych źródeł. Trafność twierdzeń AI nie jest automatycznie weryfikowana. Odpowiedź jest widoczna podczas sesji, nie jest jeszcze zapisywana w historii czatu. Integracja wymaga działającego połączenia ChatGPT i dostępnych limitów.
+- Wyszukiwarka nie zmienia zadań ani notatek bez ręcznej edycji. Zachowane poprzednie funkcje w kodzie; brak nowej migracji.
+
+## Testy i ograniczenia
+248 kontroli logiki PASS (26 nowych), parsowanie Swift na Linux, konfiguracja YAML i integralność ZIP. Nie wykonano kompilacji Xcode, rzeczywistych testów iOS, benchmarków dużych baz ani komunikacji z ChatGPT. Testy nie potwierdzają rzeczywistej jakości odpowiedzi AI i rozpoznawania mówców. Przykładowy test urządzenia: utwórz zadanie, notatkę powiązaną z nim, projekt i spotkanie; zakończ zadanie, zarchiwizuj notatkę; wyszukaj hasło z odmianą, odfiltruj osobę, otwórz źródła i sprawdź relacje. Zaznacz tylko niepoufne fragmenty przed pytaniem AI, porównaj odpowiedź z oryginałem. Sprawdź zapis po restarcie i dotychczasowe nagrywanie.
+
+Instalacja: najpierw kopia danych z działającej aplikacji, nie odinstalowuj starej wersji; GitHub Desktop Fetch/Pull, podmiana plików wraz z `.github`, Commit/Push, GitHub Actions → Run workflow → IPA → Sideloadly z dotychczasowym identyfikatorem i kontem. Nie potrzeba dodatkowej rejestracji.
+
+---
+
+# JARA AI Native 0.8.0 — Inteligentne spotkania
+
+Pełna paczka źródłowa z 0.7.0. Identyfikator `pl.jara.personal.native`, build 16, dotychczasowe sposoby kompilacji i instalacji. Bez nowych kont i zależności.
+
+## Nowości
+- Rozmowa → Uczestnicy i agenda: dodawanie imion, odsłuch oznaczonych czasem próbek, ręczne przypisywanie mówcy, edycja i podział wypowiedzi, filtr nieoznaczonych. Nowa transkrypcja Apple korzysta ze znaczników czasu słów i tworzy krótkie fragmenty do ok. 5,5 s; Whisper i starsze checkpointy używają fragmentów do 25 s, które można ręcznie dzielić. Tekst bez checkpointu wymaga ponownej transkrypcji. Ponowna transkrypcja usuwa wcześniejsze etykiety, nie nagranie. Oryginalny tekst pozostaje osobny od edytowanego dialogu.
+- Eksperymentalne grupowanie akustyczne: porównanie cech widma krótkich próbek 0,8–8 s, lokalnie, bez dodatkowego modelu. Jest to heurystyka podobieństwa, a nie zweryfikowana diaryzacja. Może mylić osoby, dzielić głos jednej osoby na kilka grup lub nie znaleźć grup. Nie rozpoznaje tożsamości, nie zapisuje wzorców biometrycznych, nie przypisuje nazw automatycznie. Próbki dłuższe, ciche lub pojedyncze mogą pozostać bez grupy. Grupę można przypisać do osoby po odsłuchu i potwierdzeniu, bez nadpisywania wcześniej oznaczonych wypowiedzi. Limit 2500 fragmentów w jednej analizie. Wymaga testów z rzeczywistymi głosami.
+- Powiązanie nagrania z planowanym spotkaniem. Tematy agendy i ręcznie oznaczone wypowiedzi można osobno, opcjonalnie dołączyć do eksportu tekstu do ChatGPT. Audio i cechy akustyczne nie są przekazywane w tym eksporcie. Zachowany ręczny eksport/import JSON V1 oraz zgodność starszych odpowiedzi bez pola agenda.
+- Analiza agendy proponuje stan, ustalenie i cytat. Brak cytatu w oryginalnym tekście powoduje stan Nieustalone. Nawet przy znalezionym cytacie użytkownik weryfikuje wniosek. Tylko potwierdzony stan Omówiono odhacza oryginalną notatkę. Raport pozostaje przy odbytym spotkaniu. Nie tworzy automatycznie nowych terminów dla nieomówionych tematów.
+- Edycja osoby odpowiedzialnej w podglądzie proponowanych zadań, wybór uczestnika, zachowanie zatwierdzania i wykrywania duplikatów. Nowe zadania dziedziczą projekt powiązanego spotkania, jeśli został ustawiony. Istniejące nie są nadpisywane.
+
+## Testy i ograniczenia
+222 kontrole logiki PASS (24 nowe), składnia wszystkich plików Swift sprawdzona na Linux. Testy akustyczne sprawdzają syntetyczny sygnał i matematykę grupowania, NIE skuteczność odróżniania realnych mówców. Nie wykonano kompilacji Xcode, testów interfejsu iOS, odsłuchu na urządzeniu, transkrypcji z Apple Speech lub Whisper, rzeczywistej analizy ChatGPT ani testów nagrywania. Nie ma jeszcze pełnej diaryzacji ani automatycznego rozpoznawania nazwanych osób pomiędzy spotkaniami.
+
+Test na iPhonie: nagraj za zgodą 2–3 osoby, wykonaj transkrypcję Apple; porównaj próbki z tekstem, przetestuj podział i grupowanie, popraw wszystkie błędne etykiety. Zapisz i uruchom aplikację ponownie. Zaplanuj spotkanie z dwoma tematami, powiąż nagranie i włącz eksport agendy oraz rozmówców. Zweryfikuj cytaty i zaznacz jeden temat jako omówiony, drugi pozostaw bez potwierdzenia. Zapisz i sprawdź oryginalne notatki oraz projekt. Sprawdź eksport bez dołączania agendy i imion, a także starsze pliki danych. Nie przekazuj poufnych treści bez uprawnień.
+
+Instalacja: najpierw kopia danych z działającej aplikacji, nie odinstalowuj starej wersji; GitHub Desktop Fetch/Pull, podmiana plików wraz z `.github`, Commit/Push, GitHub Actions → Run workflow → IPA → Sideloadly z dotychczasowym identyfikatorem i kontem. Dostępność maszyn GitHub i działanie Xcode pozostają niepotwierdzone.
+
+---
+
+# JARA AI Native 0.7.0 — Centrum dowodzenia
+
+Pełna aktualizacja na bazie archiwum 0.6.7. Identyfikator aplikacji `pl.jara.personal.native`, zapis lokalny i dotychczasowe mechanizmy nagrywania, odzyskiwania oraz transkrypcji zachowane. Numer kompilacji 15. Nie potrzeba nowych kont ani usług.
+
+## Nowości
+- Zakładka Dzisiaj: podsumowanie otwartych, pilnych i oczekujących zadań, najważniejsze własne sprawy według dotychczasowej pilności, kontrola odpowiedzi, nadchodzące spotkania z liczbą nieomówionych tematów, skróty do nagrywania, czatu, notatek i projektów. Przycisk odczytu odprawy dnia korzysta z lokalnej syntezy mowy i nie wymaga AI; jest wyłączony podczas nagrania lub przetwarzania. Sugestie są regułowe, nie generowane przez ChatGPT.
+- Zadania: pole osoby/dostawcy, niezależny status oczekiwania, data od kiedy oczekujesz, opcjonalny termin kontroli odpowiedzi. Oczekujące sprawy pozostają otwarte, ale nie zajmują listy zadań do podjęcia na pulpicie. Po otrzymaniu odpowiedzi przesuń wiersz w widoku Oczekuję na i wybierz Odpowiedź lub wyłącz oczekiwanie w edytorze. Nie oznacza to automatycznie wykonania zadania.
+- Przypomnienia lokalne: osobne powiadomienia o terminie zadania (jak wcześniej) i terminie kontroli odpowiedzi. Przesunięcie terminu aktualizuje powiadomienia, zakończenie lub usunięcie zadania usuwa oczekujące powiadomienia. Jeśli termin kontroli minął, sprawa jest oznaczona na pulpicie zamiast ustawiania powiadomienia w przeszłości. Powiadomienia zależą od zgody i systemu iOS; nie zastępują kontroli listy.
+- Projekty: utworzenie, zmiana nazwy/opisu, archiwizacja bez usuwania danych, postęp obliczany z liczby wykonanych i wszystkich przypisanych zadań. Ręczne powiązanie zadań, notatek, planowanych i przeanalizowanych spotkań. Jedno zadanie/notatka/spotkanie może mieć jeden projekt. Można tworzyć zadania, notatki i planowane spotkania bezpośrednio w projekcie. Ponowna analiza spotkania zachowuje jego projekt. Przypisanie nie zmienia automatycznie projektu powiązanych elementów.
+- Opcjonalny kontekst czatu obejmuje nowe metadane zadań. Czat nadal nie wykonuje sam poleceń, komunikacja z ChatGPT pozostaje eksperymentalna. Nowe pola są opcjonalne w JSON, starsze dane nie wymagają ręcznej migracji.
+
+## Instalacja i testy
+1. Wyeksportuj kopię danych ze starej działającej wersji, jeżeli jest taka możliwość. Nie usuwaj aplikacji z iPhone'a.
+2. GitHub Desktop: Fetch/Pull origin. Skopiuj wszystkie pliki wraz z ukrytym katalogiem `.github` do istniejącego repozytorium. Commit i Push origin.
+3. GitHub Actions → Zbuduj JARA IPA → Run workflow (w razie problemów wybierz inne macOS). Możesz najpierw uruchomić osobną diagnostykę bez kompilacji. Pobierz artefakt IPA i zainstaluj przez Sideloadly z dotychczasowym identyfikatorem i kontem.
+4. Test na iPhonie: dodaj projekt i przypisz zadanie, notatkę, planowane i odbyte spotkanie; sprawdź postęp po zakończeniu zadania. Ustaw kontrolę odpowiedzi za kilka minut, potwierdź wyświetlenie powiadomienia po zablokowaniu telefonu. Zmień termin i zweryfikuj, że stary nie wywołuje powiadomienia. Sprawdź odebranie odpowiedzi, ponowne otwarcie i usunięcie zadania. Sprawdź nagrywanie i odzyskiwanie danych według instrukcji 0.6.7. Sprawdź działanie po ponownym uruchomieniu aplikacji.
+
+198 wierszy PASS w testach logiki (21 nowych względem 0.6.7) oraz kontrola składni wszystkich plików Swift na Linux. Nie wykonano kompilacji Xcode, testów interfejsu SwiftUI, dostarczenia powiadomień na urządzeniu, prób nagrywania ani integracji ChatGPT. Nie zmieniano środowisk GitHub; ich dostępność nadal może blokować kompilację. Automatyczna diaryzacja, Siri i automatyczne przypomnienia o planowanych spotkaniach nie są częścią tego wydania. Kopia danych nadal nie jest szyfrowana i import archiwum pozostaje do wdrożenia.
+
+---
+
+## Wcześniejsza dokumentacja (historyczna)
+
 # JARA AI Native 0.6.6 — wybór terminu w kalendarzu
 
 Aktualizacja pełna na bazie 0.6.2. Zachowany identyfikator aplikacji, konfiguracja macos-15, nagrywanie, transkrypcja i integracja ChatGPT.
@@ -151,3 +261,20 @@ Poprawiono nazwę IPA i dodano logi diagnostyczne GitHub Actions (JARA-build-dia
 - W edytorze: kalendarz graficzny, osobne pole godziny, podgląd pozostałego czasu w dniach/godzinach/minutach. Nadal można zachować zadanie bez terminu albo z terminem całodniowym.
 - Opcjonalny czas wykonania: wpisanie godzin bez klikania steppera, skróty 1/3/7 dni. Dotychczasowy format danych i algorytm priorytetów zachowane.
 - Baza 0.6.5 FIX ARM64; środowisko macos-15 i diagnostyka bez zmian.
+
+## 0.6.7 — bezpieczeństwo i odzyskiwanie (13.12.2026)
+- Dwie rotacyjne kopie poprzedniego poprawnego indeksu JSON. Przy uszkodzeniu indeksu próba przywrócenia poprawnej kopii; uszkodzony plik zostaje zachowany. Gdy odzyskanie się nie powiedzie, zapis jest blokowany, a eksport dostępny.
+- Dziennik nagrania zapisuje identyfikator sesji, pliki, kolejność i przerwy. Po nieoczekiwanym zamknięciu odzyskane fragmenty są widoczne w Rozmowach. Nie gwarantuje odzyskania niezamkniętego kontenera audio ani dźwięku z okresu przerwania. Po wymuszonym zamknięciu aplikacji nagrywanie nie uruchamia się samoczynnie; użytkownik uruchamia je ponownie.
+- Więcej → Bezpieczeństwo danych: eksport lokalnych plików JSON, M4A i JPG do archiwum TAR, strumieniowo. Zapisz/udostępnij do Plików albo na komputer. Bez tokenów Keychain i modeli. Kopia nie jest szyfrowana i może zawierać dane poufne. Import zewnętrznej kopii w aplikacji nie jest jeszcze dostępny. Kopie indeksu nie przywracają usuniętych plików audio/zdjęć.
+- Osobny workflow diagnostyczny GitHub, bez nowego konta. Zachowano warianty macOS i Apple-only.
+- Identyfikator aplikacji bez zmian. Testy logiki i parsowanie Swift wykonano na Linux; Xcode, instalacja, odtwarzanie odzyskanych nagrań oraz eksport w iOS wymagają sprawdzenia na urządzeniu.
+
+## 1.0.0 – Osobista asystentka (baza 0.9.0)
+
+- Dzisiaj → Osobista asystentka: polecenia lokalne lub opcjonalna propozycja ChatGPT. Głosowe polecenie nagrane w RecordView po transkrypcji trafia do ekranu propozycji. W trybie lokalnym istniejące zadanie wybieramy z listy albo podajemy jego dokładny tytuł. Jedno polecenie na raz. Niejednoznaczne dopasowanie nie zmienia danych.
+- Dodanie zadania, zmiana terminu, zakończenie, ponowne otwarcie, oczekiwanie/kontrola odpowiedzi, otrzymanie odpowiedzi, notatka samodzielna lub powiązana z zadaniem. AI otrzymuje tekst polecenia, datę/strefę i tytuł wybranego zadania po potwierdzeniu wysyłki. Proponuje jeden ograniczony JSON; nie ma dostępu do funkcji zapisu. Zmiany wymagają potwierdzenia, a przestarzałe propozycje są odrzucane. Nie ma poleceń trwałego usuwania danych.
+- Raport dzienny/ostatnich 7 dni kalendarzowych, udostępnianie tekstu i odczyt głosowy; od teraz przy zamknięciu zadania zapisywana jest data ukończenia. Dawne zadania bez tej daty nie są przypisywane do okresu. Usunięte zadania nie są liczone. Nie jest to pełny dziennik zdarzeń.
+- Przygotowanie do spotkań: otwarte tematy agendy, zadania i ostatnie decyzje powiązanego projektu, odczyt głosowy. Polecenia lokalne: „Raport tygodniowy”, „Przygotuj mnie do jutrzejszego spotkania”.
+- Powiadomienie o najpóźniejszym rozpoczęciu zadania (termin minus lead time) przy zapisie/edycji zadania, jeżeli chwila jest w przyszłości i zadanie nie oczekuje na odpowiedź. Ustawienia iOS oraz limit oczekujących powiadomień mają zastosowanie. Istniejące nieedytowane zadania nie są automatycznie ponownie planowane przy aktualizacji.
+- Przykład: „Przesuń Wycenić procesory na piątek do 12:00” (dokładny tytuł); „Zanotuj: czekam na ofertę” (wybierz zadanie, jeśli ma to być aktualizacja).
+- 287 zaliczonych kontroli logiki (39 nowych); parsowanie wszystkich plików Swift. Brak Xcode/iPhone w środowisku testowym; nie potwierdzono kompilacji, obsługi mikrofonu, rzeczywistych powiadomień, integracji ChatGPT ani jakości rozpoznawania mówców. Nie jest to podpisane IPA. Brak nowych usług, zależności i kont. Integracja ChatGPT pozostaje eksperymentalna. Nie ma stałego nasłuchiwania w tle, autonomicznego wykonywania poleceń ani automatycznego cyklicznego raportowania.

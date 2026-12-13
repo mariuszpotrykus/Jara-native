@@ -13,6 +13,7 @@ struct TranscriptProgress: Codable, Equatable {
     var parts: [String] = []
     var engines: [SpeechEngine] = []
     var skipped: [Int]? = nil
+    var timedSlices: [SpeechSlice]? = nil
     var next: Int { parts.count }
     var finished: Bool { next == total }
     var text: String { parts.filter { !$0.isEmpty }.joined(separator: "\n") }

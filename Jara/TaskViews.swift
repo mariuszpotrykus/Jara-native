@@ -72,6 +72,12 @@ struct TasksView: View {
                                     Label(t.urgencyLabel(now: s.priorityClock), systemImage: "flag.fill").foregroundStyle(t.urgency(now: s.priorityClock).color)
                                     Text(TaskListLogic.source(t, meetings: meetings).label).foregroundStyle(.secondary)
                                 }.font(.caption)
+                                if !t.done && !ProjectManagementLogic.blockers(t, in: s.data.tasks).isEmpty { Label("Zablokowane", systemImage: "lock.fill").font(.caption).foregroundStyle(.orange) }
+                                if let steps = t.checklist, !steps.isEmpty { Label("\(steps.filter(\.done).count)/\(steps.count) kroków", systemImage: "checklist").font(.caption).foregroundStyle(.secondary) }
+                                if let rule = t.repeatRule { Label(rule.label, systemImage: "repeat").font(.caption).foregroundStyle(.secondary) }
+                                if let owner = t.owner { Label(owner, systemImage: "person").font(.caption).foregroundStyle(.secondary) }
+                                if t.isWaiting { Label("Oczekuję" + (CommandCenterLogic.needsFollowUp(t, now: s.priorityClock) ? " · czas się upomnieć" : ""), systemImage: "hourglass").font(.caption).foregroundStyle(.orange) }
+                                if let name = CommandCenterLogic.projectName(t.projectID, in: s.data.projects ?? []) { Label(name, systemImage: "folder").font(.caption).foregroundStyle(.secondary) }
                                 if let end = t.deadline(), !t.done { Text(TaskListLogic.remainingLabel(until: end, now: s.priorityClock)).font(.caption).foregroundStyle(.secondary) }
                                 if let due = t.due {
                                     let late = TaskListLogic.overdue(t, now: Date(), calendar: .current)
@@ -158,17 +164,29 @@ struct TaskEditorView: View {
     @State private var leadText: String
     @State private var mode: DueMode
     @State private var due: Date
+    @State private var owner: String
+    @State private var waiting: Bool
+    @State private var followEnabled: Bool
+    @State private var followUp: Date
+    @State private var projectID: UUID?
+    @State private var repeatRule: TaskRepeat?
     @State private var done: Bool
     @State private var saving = false
     private enum DueMode: String, CaseIterable, Identifiable { case none = "Bez terminu", day = "Tylko dzień", timed = "Dzień i godzina"; var id: String { rawValue } }
-    init(task: Todo?, suggestedDay: Date? = nil) {
+    init(task: Todo?, suggestedDay: Date? = nil, suggestedProject: UUID? = nil) {
         self.task = task
         _title = State(initialValue: task?.title ?? "")
         _priority = State(initialValue: task?.basePriority ?? .normal)
         _leadText = State(initialValue: task?.leadHours.map { String(format: "%g", $0) } ?? "")
         _mode = State(initialValue: task == nil && suggestedDay != nil ? .day : (task?.due == nil ? .none : (task?.dateOnly == true ? .day : .timed)))
         _due = State(initialValue: task?.due ?? suggestedDay.map { TaskListLogic.combine(day: $0, time: Date().addingTimeInterval(3600)) } ?? Date().addingTimeInterval(3600))
+        _repeatRule = State(initialValue: task?.repeatRule)
         _done = State(initialValue: task?.done ?? false)
+        _owner = State(initialValue: task?.owner ?? "")
+        _waiting = State(initialValue: task?.waitingSince != nil)
+        _followEnabled = State(initialValue: task?.followUp != nil)
+        _followUp = State(initialValue: task?.followUp ?? Date().addingTimeInterval(86400))
+        _projectID = State(initialValue: task?.projectID ?? suggestedProject)
     }
     private var leadValue: Double? {
         let text = leadText.trimmingCharacters(in: .whitespacesAndNewlines).replacingOccurrences(of: ",", with: ".")
@@ -184,7 +202,22 @@ struct TaskEditorView: View {
                     if task != nil { Toggle("Wykonane", isOn: $done) }
                 }
                 if let origin = task?.photoOrigin { Section("Źródło zadania") { NavigationLink { PhotoOriginView(origin: origin).environmentObject(s) } label: { Label(origin.files.isEmpty ? "Otwórz tekst" : "Otwórz zdjęcia i tekst", systemImage: "photo.on.rectangle") } } }
+                if let task { Section("Zarządzanie zadaniem") { NavigationLink { TaskManagementView(id: task.id) } label: { Label("Checklisty, zależności i czas pracy", systemImage: "checklist") } } }
                 if let task { Section("Aktualizacje") { NavigationLink("Historia i notatki") { NotesView(taskID: task.id) } } }
+                Section("Odpowiedzialność i projekt") {
+                    TextField("Osoba / dostawca (opcjonalnie)", text: $owner)
+                    Toggle("Oczekuję na odpowiedź lub wykonanie", isOn: $waiting)
+                    if waiting {
+                        if let since = task?.waitingSince { Text("Oczekujesz od \(since.formatted(date: .abbreviated, time: .shortened))").font(.caption) }
+                        Toggle("Przypomnij o sprawdzeniu", isOn: $followEnabled)
+                        if followEnabled { DatePicker("Kiedy się upomnieć", selection: $followUp) }
+                        if followEnabled && followUp <= Date() { Text("Termin kontroli minął. Sprawa pojawi się na pulpicie.").font(.caption).foregroundStyle(.orange) }
+                    }
+                    Picker("Projekt", selection: $projectID) {
+                        Text("Bez projektu").tag(nil as UUID?)
+                        ForEach((s.data.projects ?? []).filter { !$0.archived || $0.id == projectID }) { Text($0.title).tag(Optional($0.id)) }
+                    }
+                }
                 Section("Termin realizacji") {
                     Picker("Rodzaj terminu", selection: $mode) { ForEach(DueMode.allCases) { Text($0.rawValue).tag($0) } }
                     if mode != .none {
@@ -199,6 +232,16 @@ struct TaskEditorView: View {
                     }
                     if mode == .day { Text("Dzień bez godziny oznacza koniec dnia i nie ustawia powiadomienia.").font(.caption).foregroundStyle(.secondary) }
                     if mode == .timed && due <= Date() { Text("Termin minął — przypomnienie nie zostanie ustawione.").font(.caption).foregroundStyle(.orange) }
+                }
+                if mode != .none {
+                    Section("Powtarzanie") {
+                        Picker("Cykl", selection: $repeatRule) {
+                            Text("Jednorazowe").tag(nil as TaskRepeat?)
+                            ForEach(TaskRepeat.allCases) { rule in Text(rule.label).tag(Optional(rule)) }
+                        }
+                        Text("Po wykonaniu powstanie kolejny termin. Pominięte wystąpienia nie są odtwarzane. Dni robocze oznaczają poniedziałek–piątek bez świąt.").font(.caption).foregroundStyle(.secondary)
+                        if task?.nextOccurrenceID != nil { Text("Następne wystąpienie już utworzono.").font(.caption) }
+                    }
                 }
                 Section("Czas potrzebny na wykonanie (opcjonalnie)") {
                     HStack {
@@ -226,10 +269,16 @@ struct TaskEditorView: View {
                         let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
                         let date: Date? = mode == .none ? nil : (mode == .day ? Calendar.current.startOfDay(for: due) : TaskListLogic.combine(day: due, time: due))
                         let leadHours = leadValue ?? 0
+                        let assigned = CommandCenterLogic.cleanOwner(owner)
+                        let since = waiting ? (task?.waitingSince ?? Date()) : nil
+                        let follow = waiting && followEnabled ? followUp : nil
                         if var edited = task {
                             edited.title = name; edited.priority = priority; edited.due = date; edited.dateOnly = mode == .day; edited.done = done; edited.leadHours = leadHours > 0 ? leadHours : nil
+                            edited.owner = assigned; edited.waitingSince = since; edited.followUp = follow; edited.projectID = projectID
+                            edited.repeatRule = date == nil ? nil : repeatRule
+                            if date != task?.due || repeatRule != task?.repeatRule { edited.repeatAnchorDay = nil }
                             if await s.updateTask(edited) { dismiss() }
-                        } else if await s.addTask(name, due: date, dateOnly: mode == .day, priority: priority, leadHours: leadHours > 0 ? leadHours : nil) != nil { dismiss() }
+                        } else if await s.addTask(name, due: date, dateOnly: mode == .day, priority: priority, leadHours: leadHours > 0 ? leadHours : nil, owner: assigned, waitingSince: since, followUp: follow, projectID: projectID, repeatRule: repeatRule) != nil { dismiss() }
                     }
                 }.disabled(saving || !leadValid || title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
             }

@@ -1,0 +1,382 @@
+[jara130tests.TaskDraft(id: C26748DB-7C8E-499B-B6E2-4B6726947B17, title: "Zadzwonił do dostawcy", due: Optional(2026-12-08 09:00:00 +0000), dateOnly: false, note: "", selected: true, priority: jara130tests.TaskPriority.normal)]
+PASS: jutro o 10
+[jara130tests.TaskDraft(id: 5BEB3F1A-C909-431B-B55A-BB40C1EE8266, title: "Wycenić obudowy do PRO", due: nil, dateOnly: false, note: "Brak pewnego terminu — możesz go ustawić.", selected: true, priority: jara130tests.TaskPriority.normal), jara130tests.TaskDraft(id: FD9544C0-9509-4A7C-8C83-4BBE3973FE79, title: "Zamówić magnesy", due: Optional(2026-12-07 23:00:00 +0000), dateOnly: true, note: "Rozpoznano dzień bez godziny; bez powiadomienia do czasu ustawienia godziny.", selected: true, priority: jara130tests.TaskPriority.normal)]
+PASS: dwa zadania
+[jara130tests.TaskDraft(id: F83F5277-3C41-4F67-A9D9-B47043B888CB, title: "Zadzwonić do Firmao", due: Optional(2026-12-07 08:00:00 +0000), dateOnly: false, note: "", selected: true, priority: jara130tests.TaskPriority.normal)]
+PASS: za godzinę
+[jara130tests.TaskDraft(id: 983DDC19-7CB4-4341-AAAC-46B3E88BFBE7, title: "Zadzwonić do Piotra", due: Optional(2026-12-08 09:00:00 +0000), dateOnly: false, note: "", selected: true, priority: jara130tests.TaskPriority.normal)]
+PASS: godzina słownie
+PASS: godzina z minutami
+PASS: rozmowa bez polecenia
+PASS: polecenie nawigacji
+PASS: dzisiejsze
+PASS: rozmowy
+PASS: miniona godzina bez daty
+PASS: negacja
+PASS: nieznana komenda nawigacyjna
+PASS: 30 minut = 72 fragmenty
+PASS: przedział 71
+PASS: 8 godzin = 1152 fragmenty
+PASS: niepełny ostatni fragment
+PASS: wznowienie z JSON
+PASS: zmiana silnika zachowuje wcześniejszy tekst
+PASS: zadania z wielu fragmentów
+PASS: koniec i brak nadpisania
+PASS: migracja 0.2 bez utraty zadań i notatek
+PASS: utrwalanie stanu 0.3
+PASS: import pełnego opisu i zadań
+PASS: import bloku Markdown
+PASS: odrzucenie obcego identyfikatora
+PASS: odrzucenie niepełnego JSON
+PASS: odrzucenie błędnego formatu
+PASS: odrzucenie pojedynczego słowa
+PASS: odrzucenie nieprawidłowej daty
+PASS: godzina z przesunięciem strefy
+PASS: dzień bez godziny
+PASS: zatwierdzanie tylko własnego zadania domyślnie
+PASS: wykrywanie zapisanego wykonanego zadania
+PASS: duplikaty propozycji
+PASS: zapis spotkania z datą źródłową
+PASS: zapis wyłącznie zatwierdzonego zadania
+PASS: powiązanie z istniejącym i nowym zadaniem
+PASS: pozostawienie odrzuconych propozycji w opisie
+PASS: ponowny import bez duplikatów
+PASS: zapis spotkania bez zadań
+PASS: wyszukiwarka bez polskich znaków
+PASS: utrwalanie spotkań i powiązań
+PASS: odczyt starszego stanu bez spotkań
+PASS: eksport pełnego tekstu i instrukcji bez listy zadań
+PASS: opcjonalny eksport zapisanych zadań
+PASS: cytat źródłowy w transkrypcji
+PASS: brak cytatu nie zaznacza zadania
+PASS: spotkania posortowane od najnowszego
+PASS: starsze zadania: domyślny normalny, brak fikcyjnej daty i źródła
+PASS: priorytet malejąco
+PASS: priorytet rosnąco
+PASS: termin najbliższy: bez terminu na końcu
+PASS: termin najdalszy: bez terminu na końcu
+PASS: najnowsze
+PASS: najstarsze: starsze dane przed nowymi
+PASS: alfabetycznie A-Z
+PASS: alfabetycznie Z-A
+PASS: wyszukiwanie bez znaków diakrytycznych i wielowyrazowe
+PASS: filtry łączne
+PASS: zaległe nie obejmują wykonanych i całego dzisiejszego dnia
+PASS: filtr dzisiaj
+PASS: filtr jutro
+PASS: filtr 7 dni
+PASS: przyszłe z całym dzisiejszym dniem
+PASS: bez terminu
+PASS: z terminem
+PASS: wykonane
+PASS: źródło głosowe
+PASS: brak dopasowań
+PASS: zapis priorytetu i źródła
+PASS: priorytet z analizy ChatGPT
+PASS: wyszukiwanie kontekstu spotkania
+PASS: ponowne powiązanie nie zmienia priorytetu
+PASS: instrukcja priorytetów w eksporcie
+[jara130tests.MeetingDraft(id: C9E1CA7B-28E8-447E-AAB3-CFEF48A53B71, title: "Wycenić 200 obudów do PRO", owner: nil, due: Optional(2026-12-10 11:00:00 +0000), dateOnly: false, context: "Propozycja lokalna. Sprawdź adresata, kontekst i termin. Zaproponowano wspólny termin z maila — sprawdź, czy dotyczy tego zadania.", evidence: "Mariusz, potrzebujemy wyceny 200 obudów do PRO.", existingID: nil, selected: false, priority: jara130tests.TaskPriority.normal), jara130tests.MeetingDraft(id: EF3E6E88-135C-4CBC-AEF0-20F5A646661C, title: "Sprawdzić dostępność procesorów", owner: nil, due: Optional(2026-12-10 11:00:00 +0000), dateOnly: false, context: "Propozycja lokalna. Sprawdź adresata, kontekst i termin. Zaproponowano wspólny termin z maila — sprawdź, czy dotyczy tego zadania.", evidence: "Sprawdź również dostępność procesorów.", existingID: nil, selected: false, priority: jara130tests.TaskPriority.normal)]
+PASS: foto: dwie kompletne propozycje
+PASS: foto: wspólny termin czwartek 12
+PASS: foto: lokalne propozycje wymagają zatwierdzenia
+PASS: foto: nie tworzy polecenia z samego czasownika
+PASS: foto: negacje, pytania i cytowana historia
+PASS: foto: dwa polecenia w zdaniu
+PASS: foto: brak wymyślonej daty
+PASS: foto: zapis tylko zatwierdzonego zadania
+PASS: foto: źródło z obrazem i kontekstem
+PASS: foto: ponowny zapis nie dubluje zadań
+PASS: foto: filtr źródła i wyszukiwanie OCR
+PASS: foto: metadane po ponownym odczycie
+PASS: foto: starsze zadania nie mają zdjęć
+PASS: foto: eksport z identyfikatorem i instrukcją, bez listy zadań
+PASS: foto: poprawny import JSON
+PASS: foto: odrzuca zły identyfikator
+PASS: foto: odrzuca format spotkania
+PASS: foto: odrzuca błędny JSON
+PASS: foto: akceptuje blok markdown
+PASS: SIWC: callback code and issued client
+PASS: SIWC: rejects bad state
+PASS: SIWC: rejects different registered client
+PASS: SIWC: rejects missing client
+PASS: SIWC: denies access_denied
+PASS: SIWC: rejects duplicate state
+PASS: SIWC: rejects remote callback
+PASS: SIWC: scope exact match
+PASS: SIWC: base64url roundtrip
+PASS: SIWC: form encodes reserved characters
+PASS: SIWC: request store false and stream true
+PASS: SIWC: incomplete stream rejected
+PASS: SIWC: completed stream joined
+PASS: SIWC: limit failure rejected
+PASS: SIWC: RSA DER positive integer
+PASS: SSE: separator "\n", Unicode i wiele zdarzeń
+PASS: SSE: separator "\r\n", Unicode i wiele zdarzeń
+PASS: SSE: separator "\r", Unicode i wiele zdarzeń
+PASS: SSE: wieloliniowe data
+PASS: SSE: BOM i komentarz
+PASS: SSE: brak terminalnego zdarzenia
+PASS: SSE: DONE nie zastępuje completed
+PASS: SSE: odrzuca błędny JSON
+PASS: SSE: odrzuca przerwane terminalne zdarzenie
+PASS: SSE: błąd limitu po częściowej odpowiedzi
+PASS: HTTP: diagnostyka statusu i ID bez treści
+PASS: HTTP: bezpieczne kody
+PASS: HTTP: HTML zamiast SSE
+PASS: HTTP: missing Content-Type accepted for SSE validation
+PASS: HTTP: empty Content-Type accepted
+PASS: HTTP: SSE content type normalized
+PASS: HTTP: explicit HTML rejected
+PASS: HTTP: explicit JSON rejected
+PASS: HTTP: non-success with missing type rejected
+PASS: HTTP: valid headerless SSE completes
+PASS: HTTP: headerless HTML never completes
+PASS: HTTP: diagnostic distinguishes missing type
+PASS: HTTP: diagnostic distinguishes generic type
+PASS: calendar: 31 days in December
+PASS: calendar: Tuesday December 1 after Monday blank
+PASS: calendar: full weeks
+PASS: calendar: leap year
+PASS: calendar: normal February
+PASS: calendar: DST preserves day numbers
+PASS: calendar: no date excluded
+PASS: calendar: day-only and time grouped
+PASS: delete: completed-only protects open task
+PASS: delete: selected task only
+PASS: chat: latest 12 only
+PASS: chat: role included and current question once
+PASS: chat: history round trip
+PASS: chat: old data with absent history loads
+PASS: 0.6.4 note links, planned meeting and legacy migration
+PASS: lead: 5 days slack
+PASS: lead: escalates
+PASS: lead: critical before deadline
+PASS: lead: overdue
+PASS: lead: manual priority floor
+PASS: lead: completed not escalated
+PASS: lead: persistence
+PASS: lead: legacy migration
+PASS: recording: gap metadata persistence
+PASS: calendar editor: selected day and time combined
+PASS: calendar editor: remaining days and hours
+PASS: calendar editor: remaining hours and minutes
+PASS: calendar editor: less than minute
+PASS: calendar editor: overdue
+PASS: recovery: shared session and part order
+PASS: recovery: no duplicate indexed audio
+PASS: recovery: absent file not indexed
+PASS: recovery: committed merge prevents duplicate originals
+PASS: recovery: committed merge excludes originals from orphan scan
+PASS: recovery: uncommitted merge retained for inspection
+PASS: recovery: merged sources remain excluded on next launch
+PASS: recovery: missing originals retains possible merged file
+PASS: recovery: journal persists
+PASS: recovery: legacy state still decodes
+PASS: recovery: damaged index rejected
+PASS: backup: correct TAR block count
+PASS: backup: sorted files and preserved media
+PASS: backup: state bytes
+PASS: backup: ignores unrelated token file
+PASS: backup: rejects traversal
+PASS: backup: rejects oversized file
+PASS: 0.7 dashboard: open count and excludes done
+PASS: 0.7 dashboard: urgent owned tasks only
+PASS: 0.7 dashboard: waiting list
+PASS: 0.7 followup: not due yet
+PASS: 0.7 followup: due at exact time
+PASS: 0.7 reminders: independent deadline and followup
+PASS: 0.7 reminders: followup text includes owner
+PASS: 0.7 reminders: expired followup not scheduled
+PASS: 0.7 reminders: done task has none
+PASS: 0.7 reminders: no followup after reply
+PASS: 0.7 reminders: date-only still supports followup
+PASS: 0.7 projects: correct progress
+PASS: 0.7 projects: empty project
+PASS: 0.7 projects: owner search
+PASS: 0.7 owner: whitespace normalization
+PASS: 0.7 meetings: only future
+PASS: 0.7 migration: projects and task links persist
+PASS: 0.7 migration: notes and meetings links persist
+PASS: 0.7 migration: waiting metadata persists
+PASS: 0.7 migration: legacy data defaults
+PASS: 0.7 projects: analyzed meeting link persists
+PASS: 0.8 timed speech: pause and offset
+PASS: 0.8 timed speech: no inferred speaker
+PASS: 0.8 manual split: preserves bounds
+PASS: 0.8 manual split: invalid bounds rejected
+PASS: 0.8 old checkpoints: fallback slices
+PASS: 0.8 participant list: no duplicate names
+PASS: 0.8 agenda: only selected non-archived notes
+PASS: 0.8 agenda: no unrelated notes
+PASS: 0.8 agenda: verified quote, no auto approval
+PASS: 0.8 agenda: unsupported claim becomes unknown
+PASS: 0.8 agenda: missing proposal stays unknown
+PASS: 0.8 agenda: no auto change
+PASS: 0.8 agenda: confirmed note marked
+PASS: 0.8 agenda: project inherited
+PASS: 0.8 agenda: report searchable
+PASS: 0.8 migration: saved labels and agenda
+PASS: 0.8 migration: older data no speaker labels
+PASS: 0.8 privacy: optional agenda omitted by default
+PASS: 0.8 privacy: speaker metadata only when selected
+PASS: 0.8 evidence: raw transcript remains present
+PASS: 0.8 acoustic: silence unassigned
+PASS: 0.8 acoustic: normalized finite descriptor
+PASS: 0.8 acoustic: only similar samples grouped
+PASS: 0.8 acoustic: singleton unknown
+PASS: 0.9 all six source types
+PASS: 0.9 source identity distinguishes meeting and audio
+PASS: 0.9 completed task indexed
+PASS: 0.9 archived note indexed
+PASS: 0.9 archived project indexed
+PASS: 0.9 search inflections and diacritics
+PASS: 0.9 question searches content
+PASS: 0.9 long transcript tail
+PASS: 0.9 transcript names
+PASS: 0.9 person filter excludes others
+PASS: 0.9 no irrelevant hits
+PASS: 0.9 stopwords do not match everything
+PASS: 0.9 kind filter
+PASS: 0.9 limit respected
+PASS: 0.9 project name matches tasks
+PASS: 0.9 inverse note relation
+PASS: 0.9 original meeting relation
+PASS: 0.9 direct project relation
+PASS: 0.9 missing source safe
+PASS: 0.9 selected context only
+PASS: 0.9 numbered sources
+PASS: 0.9 context capped at 12
+PASS: 0.9 missing context empty JSON
+PASS: 0.9 prompt distinguishes historic vs current
+PASS: 0.9 no schema migration needed
+PASS: 0.9 short task source includes status and owner
+PASS: 1.0 local add
+PASS: 1.0 complete exact task
+PASS: 1.0 proposal leaves original intact
+PASS: 1.0 ambiguous name rejected
+PASS: 1.0 unknown target rejected
+PASS: 1.0 unrelated selected target rejected
+PASS: 1.0 reschedule exact date and time
+PASS: 1.0 reschedule selected target
+PASS: 1.0 invalid time rejected
+PASS: 1.0 invalid date rejected
+PASS: 1.0 waiting followup
+PASS: 1.0 date-only followup rejected
+PASS: 1.0 received clears waiting
+PASS: 1.0 standalone note
+PASS: 1.0 linked note
+PASS: 1.0 unsupported delete rejected
+PASS: 1.0 duplicate creation rejected
+PASS: 1.0 AI unknown action rejected
+PASS: 1.0 AI unexpected fields rejected
+PASS: 1.0 AI missing target rejected
+PASS: 1.0 AI valid proposal
+PASS: 1.0 current target validation
+PASS: 1.0 stale proposal blocked
+PASS: 1.0 deleted target blocked
+PASS: 1.0 lead notification before deadline
+PASS: 1.0 lead notification cancel ID
+PASS: 1.0 no lead reminder when waiting
+PASS: 1.0 report counted known completion
+PASS: 1.0 report unknown dates explicit
+PASS: 1.0 legacy task decodes
+PASS: 1.0 agenda preparation includes only linked notes
+PASS: 1.0 no unlinked project tasks in preparation
+PASS: 1.0 AI prompt excludes unselected task data
+PASS: 1.0 voice report read only
+PASS: 1.0 tomorrow prep
+PASS: 1.0 no meeting invented
+PASS: 1.0 unknown query is not read-only command
+PASS: 1.0 natural spoken deadline
+PASS: 1.0 selected natural deadline
+PASS: 1.1 route today
+PASS: 1.1 route voice
+PASS: 1.1 route rejects query
+PASS: 1.1 route rejects unknown action
+PASS: 1.1 route rejects wrong scheme
+PASS: 1.1 route rejects subpath
+PASS: 1.1 route rejects userinfo
+PASS: 1.1 calendar all-day starts midnight
+PASS: 1.1 calendar all-day exclusive next day
+PASS: 1.1 calendar deadline unchanged
+PASS: 1.1 calendar default timed duration
+PASS: 1.1 calendar no invented deadline
+PASS: 1.1 calendar meeting date
+PASS: 1.1 archive rejects parent path
+PASS: 1.1 archive rejects absolute path
+PASS: 1.1 archive rejects executable
+PASS: 1.1 archive accepts generated name
+PASS: 1.1 archive roundtrip stored task
+PASS: 1.1 archive roundtrip note
+PASS: 1.1 archive roundtrip media bytes
+PASS: 1.1 archive bad checksum and clean stage
+PASS: 1.1 archive truncated and clean stage
+PASS: 1.1 archive rejects trailing nonzero bytes
+PASS: 1.1 archive rejects case-fold duplicate
+PASS: 1.1 archive rejects missing referenced media
+PASS: 1.1 archive rejects symbolic link even valid checksum
+PASS: 1.1 install new state
+PASS: 1.1 install retains old data
+PASS: 1.1 second restore blocked
+PASS: 1.1 recover interrupted directory swap
+PASS: 1.1 restore missing stage fails safely
+PASS: 1.1 old snapshots not reinstated without validation
+PASS: 1.2 weekday skips weekend
+PASS: 1.2 successor has fresh ID and open state
+PASS: 1.2 successor retains assignment and lead
+PASS: 1.2 completing reopened occurrence cannot duplicate
+PASS: 1.2 open occurrence does not spawn
+PASS: 1.2 daily skips missed dates
+PASS: 1.2 next cycle resets waiting and followup
+PASS: 1.2 weekly retains weekday after late completion
+PASS: 1.2 monthly clamps short month
+PASS: 1.2 monthly restores anchor after February
+PASS: 1.2 monthly handles years of missed cycles
+PASS: 1.2 daily maintains hour across DST
+PASS: 1.2 no date means no next occurrence
+PASS: 1.2 reminders off by default
+PASS: 1.2 two weekday reminders per workday
+PASS: 1.2 reminder identifiers unique and cancellable
+PASS: 1.2 daily reminders including weekends
+PASS: 1.2 invalid reminder time rejected
+PASS: 1.2 plan respects meeting reservation
+PASS: 1.2 long task shown outside plan
+PASS: 1.2 waiting tasks not assigned work blocks
+PASS: 1.2 unknown effort explicitly estimated
+PASS: 1.2 risk includes late followup
+PASS: 1.2 risk includes impossible lead
+PASS: 1.2 no work scheduled after end of day
+PASS: 1.2 matching deadline and meeting flagged
+PASS: 1.2 past conflicts excluded
+PASS: 1.2 settings persisted
+PASS: 1.2 old store migrates without reminder preferences
+PASS: 1.2 legacy task has no recurrence
+PASS: 1.3 dependency blocks task
+PASS: 1.3 missing dependency stays blocked
+PASS: 1.3 self link rejected
+PASS: 1.3 direct cycle rejected
+PASS: 1.3 indirect cycle rejected
+PASS: 1.3 valid dependency accepted
+PASS: 1.3 unknown prerequisite rejected
+PASS: 1.3 blocked lane
+PASS: 1.3 cannot start blocked
+PASS: 1.3 cannot complete blocked
+PASS: 1.3 cannot manually set blocked lane
+PASS: 1.3 next actions exclude blocked
+PASS: 1.3 blocked work excluded from day plan
+PASS: 1.3 completed predecessor unlocks task
+PASS: 1.3 doing status recorded
+PASS: 1.3 waiting status recorded
+PASS: 1.3 timer tracks elapsed time
+PASS: 1.3 second timer prevented
+PASS: 1.3 waiting timer rejected
+PASS: 1.3 completing stops timer
+PASS: 1.3 no negative elapsed
+PASS: 1.3 explicit timeline start
+PASS: 1.3 estimate labelled
+PASS: 1.3 no reversed timeline
+PASS: 1.3 recurring checklist reset
+PASS: 1.3 recurring successor retains steps not old blockers
+PASS: 1.3 active timer survives serialization
+PASS: 1.3 legacy optional fields

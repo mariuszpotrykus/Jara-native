@@ -38,5 +38,18 @@
 	<array>
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
+	<key>NSFaceIDUsageDescription</key>
+	<string>JARA używa Face ID do odblokowania prywatnych danych.</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>pl.jara.personal.native.quick</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>jara-personal</string>
+			</array>
+		</dict>
+	</array>
 </dict>
 </plist>

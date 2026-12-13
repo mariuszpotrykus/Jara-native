@@ -1,0 +1,37 @@
+name: Diagnostyka JARA bez kompilacji iOS
+on:
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: "Sprawdz wybrane srodowisko macOS"
+        type: choice
+        default: macos-26-intel
+        options:
+          - macos-26-intel
+          - macos-26
+          - macos-15-intel
+          - macos-15
+permissions:
+  contents: read
+jobs:
+  linux-logic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Testy logiki bez Xcode
+        run: |
+          set -o pipefail
+          swift --version
+          swiftc Jara/TaskParser.swift Jara/TaskListLogic.swift Jara/TranscriptionState.swift Jara/StoredModels.swift Jara/MeetingAnalysis.swift Jara/PhotoTaskLogic.swift Jara/ChatGPTProtocol.swift Jara/WorkspaceLogic.swift Jara/RecoveryLogic.swift Jara/BackupArchive.swift Jara/CommandCenterLogic.swift Jara/IntelligentMeetingLogic.swift Jara/MemoryLogic.swift Jara/AssistantLogic.swift Jara/ConvenienceLogic.swift Jara/BackupRestore.swift Jara/ActiveAssistantLogic.swift Jara/ProjectManagementLogic.swift Tests/main.swift -o /tmp/jara-tests
+          /tmp/jara-tests
+  macos-availability:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 5
+    steps:
+      - name: Czy GitHub przydzielil maszyne
+        run: |
+          uname -m
+          sw_vers
+          xcodebuild -version
+          swift --version

@@ -6,6 +6,7 @@ import WhisperKit
 #endif
 
 @MainActor final class LocalSpeech {
+    private(set) var lastWords: [TimedWord] = []
     private var recognizer: SFSpeechRecognizer?
     private var task: SFSpeechRecognitionTask?
     private var pending: CheckedContinuation<String, Error>?
@@ -37,6 +38,7 @@ import WhisperKit
         }
     }
     func recognize(_ url: URL, engine: SpeechEngine) async throws -> String {
+        lastWords = []
         if engine == .whisper {
             #if canImport(WhisperKit)
             guard let whisper else { throw Self.failure("Model Whisper nie został przygotowany.") }
@@ -55,7 +57,10 @@ import WhisperKit
             task = recognizer.recognitionTask(with: request) { [weak self] result, error in
                 Task { @MainActor in
                     guard let self, self.token == id else { return }
-                    if let result, result.isFinal { self.finish(.success(result.bestTranscription.formattedString), id: id) }
+                    if let result, result.isFinal {
+                        self.lastWords = result.bestTranscription.segments.map { TimedWord(start: $0.timestamp, end: $0.timestamp + $0.duration, text: $0.substring) }
+                        self.finish(.success(result.bestTranscription.formattedString), id: id)
+                    }
                     else if let error {
                         let e = error as NSError
                         if e.domain == "kAFAssistantErrorDomain" && e.code == 1110 { self.finish(.success(""), id: id) }

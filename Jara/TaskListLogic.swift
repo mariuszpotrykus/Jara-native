@@ -84,7 +84,7 @@ enum TaskListLogic {
             let origin = t.source ?? (linked[t.id] == nil ? .unknown : .meeting)
             if let s = filters.source, s != origin { return false }
             if !dateMatches(t, filters.due, now: now, calendar: calendar) { return false }
-            let fields = [t.title, t.urgency(now: now, calendar: calendar).label, origin.label, t.done ? "Wykonane" : "Otwarte", t.due.map { dateFormatter.string(from: $0) } ?? "Bez terminu"] + (linked[t.id] ?? []) + (t.photoOrigin.map { [$0.text, $0.context, $0.evidence] } ?? [])
+            let fields = [t.owner ?? "", t.isWaiting ? "Oczekuję" : "", t.title, t.urgency(now: now, calendar: calendar).label, origin.label, t.done ? "Wykonane" : "Otwarte", t.due.map { dateFormatter.string(from: $0) } ?? "Bez terminu"] + (linked[t.id] ?? []) + (t.photoOrigin.map { [$0.text, $0.context, $0.evidence] } ?? [])
             let text = TaskParser.fold(fields.joined(separator: " "))
             return words.allSatisfy { text.contains($0) }
         }

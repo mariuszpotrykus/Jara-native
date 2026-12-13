@@ -8,18 +8,37 @@ struct Conversation: Codable, Identifiable {
     var isCommand: Bool? = nil
     var transcriptProgress: TranscriptProgress? = nil
     var recordingGaps: Int? = nil
+    var recoveredSession: UUID? = nil
+    var recoveredPart: Int? = nil
+    var speakerSlices: [SpeechSlice]? = nil
+    var participantNames: [String]? = nil
+    var plannedMeetingID: UUID? = nil
 }
 struct Todo: Codable, Identifiable {
     var id = UUID()
     var title: String
     var due: Date?
     var done = false
+    var completedAt: Date? = nil
     var dateOnly: Bool? = nil
     var priority: TaskPriority? = nil
     var createdAt: Date? = nil
     var source: TaskSource? = nil
     var photoOrigin: PhotoTaskOrigin? = nil
     var leadHours: Double? = nil
+    var owner: String? = nil
+    var waitingSince: Date? = nil
+    var followUp: Date? = nil
+    var projectID: UUID? = nil
+    var repeatRule: TaskRepeat? = nil
+    var repeatAnchorDay: Int? = nil
+    var nextOccurrenceID: UUID? = nil
+    var checklist: [TaskChecklistItem]? = nil
+    var prerequisiteIDs: [UUID]? = nil
+    var projectStartedAt: Date? = nil
+    var plannedStart: Date? = nil
+    var workSessions: [TaskWorkSession]? = nil
+    var isWaiting: Bool { waitingSince != nil && !done }
     var basePriority: TaskPriority { priority ?? .normal }
     var effectivePriority: TaskPriority { basePriority }
     func deadline(calendar: Calendar = .current) -> Date? {
@@ -55,6 +74,9 @@ struct Stored: Codable {
     var chatHistory: [JaraChatMessage]? = nil
     var personalNotes: [PersonalNote]? = nil
     var plannedMeetings: [PlannedMeeting]? = nil
+    var projects: [WorkProject]? = nil
+    var dailyBrief: DailyBriefSettings? = nil
+    var mergedSourceFiles: [String]? = nil
 }
 
 struct PersonalNote: Codable, Identifiable {
@@ -68,9 +90,11 @@ struct PersonalNote: Codable, Identifiable {
     var pinned = false
     var archived = false
     var discussed = false
+    var projectID: UUID? = nil
 }
 struct PlannedMeeting: Codable, Identifiable {
     var id = UUID()
     var title = ""
     var date = Date()
+    var projectID: UUID? = nil
 }
